@@ -1,0 +1,85 @@
+# Erpocket 🐵
+
+**O ERP de bolso do autônomo.**
+
+Gestão simples para microempreendedores e autônomos brasileiros: vendas,
+estoque, clientes, financeiro, precificação e radar do limite MEI — tudo
+pelo celular, em linguagem de gente, sem contabilês.
+
+## Por quê?
+
+Os ERPs atuais (Bling, Olist/Tiny, Conta Azul, Omie) nasceram no computador,
+falam a língua do contador e cobram cada vez mais conforme você cresce.
+O autônomo de verdade mistura o dinheiro de casa com o da empresa, fatura
+sem saber se lucra, precifica no chute e tem medo de estourar o limite do
+MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
+única pergunta que importa:
+
+> **"Quanto sobrou pra mim este mês?"**
+
+## Diferencial
+
+- **Linguagem simples:** "sobrou pra mim", "a receber", "a pagar",
+  "guardado pro DAS" — zero contabilês.
+- **Radar do limite MEI:** faturamento do ano vs. R$ 81.000, com alerta
+  antes de estourar.
+- **Lucro real por venda:** precificação já descontando taxa de
+  cartão/marketplace e margem desejada.
+- **Celular primeiro e offline:** funciona na feira, na rua e na entrega;
+  sincroniza depois (nuvem nas próximas fases).
+- **Preço justo:** essencial gratuito, sem limite de pedidos punindo
+  quem cresce.
+
+## Funcionalidades (v0.1)
+
+- Tela inicial com "Sobrou pra mim este mês", vendas de hoje,
+  a receber/a pagar e atalhos grandes
+- Produtos e estoque, com alerta de estoque baixo
+- Vender em poucos toques (baixa estoque e lança no financeiro)
+- Clientes (nome, WhatsApp, CPF/CNPJ opcional)
+- Dinheiro: entradas e saídas com categoria e status pago/pendente
+- Calculadora "Quanto cobrar?" (custo + taxa + lucro → preço sugerido)
+- Radar MEI com barra de progresso e alertas
+- Dados de exemplo na primeira abertura (apagáveis)
+
+## Roadmap
+
+- **Fase 1 (atual):** MVP local — produtos, clientes, pedidos manuais,
+  precificação e financeiro, 100% offline no aparelho.
+- **Fase 2:** nuvem (Supabase) + marketplaces — Mercado Livre primeiro,
+  Shopee depois — sincronizando pedidos, estoque e preços.
+- **Fase 3:** nota fiscal via provedor, pagamentos Pix/cartão, calendário
+  fiscal (DAS/DASN) e reserva automática de imposto.
+
+Detalhes em [docs/PLANO.md](docs/PLANO.md).
+
+## Como compilar
+
+Pré-requisitos: JDK 17 e Android SDK (platform 34, build-tools 34.0.0).
+O app não tem dependências externas — compila direto com as ferramentas
+do SDK:
+
+```bash
+export JAVA_HOME=/caminho/do/jdk17
+export ANDROID_HOME=/caminho/do/android-sdk
+./build.sh
+```
+
+Isso gera `erpocket-v0.1.apk` (assinatura debug) na raiz do projeto.
+Para instalar: envie o APK ao celular, abra o arquivo e permita
+"instalar apps desconhecidos" quando o Android perguntar.
+
+## Stack
+
+Android nativo (Java, Views, SQLite) na v0.1 — leve, rápido e sem
+dependências. Nuvem planejada com Supabase (Postgres + Auth + Edge
+Functions) e app multiplataforma nas fases seguintes.
+
+## Contribuindo
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md). Issues e ideias são bem-vindas —
+especialmente de quem vende de verdade.
+
+## Licença
+
+[MIT](LICENSE) © 2026 Nicolas Sugai
