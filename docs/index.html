@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Erpocket — ERP simples e grátis para autônomos e MEI | Quanto sobrou pra você este mês?</title>
-<meta name="description" content="Erpocket é um ERP de bolso offline para autônomos e MEI: saiba quanto sobrou pra você no mês, controle vendas, estoque, clientes, fiado e contas a pagar e receber — sem contabilês. Acesso antecipado gratuito para selecionados, por 12 meses: peça seu cadastro.">
+<meta name="description" content="Erpocket é o ERP de bolso do autônomo e MEI: saiba quanto sobrou pra você no mês, venda, controle estoque, clientes, fiado e contas, e cobre no Pix com QR Code — em linguagem simples, sem contabilês. Acesso antecipado gratuito por 12 meses para selecionados.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Nicolas Sugai">
 <!-- Google Search Console: cole aqui a meta tag de verificação que o Search Console gerar
@@ -13,124 +13,237 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Erpocket">
 <meta property="og:title" content="Erpocket — ERP simples e grátis para autônomos e MEI">
-<meta property="og:description" content="ERP de bolso offline para autônomos e MEI. Vendas, estoque, clientes, fiado e contas — em linguagem simples. Acesso antecipado gratuito para selecionados: peça seu cadastro.">
+<meta property="og:description" content="Quanto sobrou pra você este mês? Vendas, estoque, clientes, fiado, contas e cobrança Pix num app só, falando a sua língua. Acesso antecipado gratuito para selecionados.">
 <meta property="og:url" content="https://nicolassugai.github.io/erpocket/">
 <meta property="og:locale" content="pt_BR">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Erpocket — ERP simples e grátis para autônomos e MEI">
-<meta name="twitter:description" content="Quanto sobrou pra você este mês? App Android offline para autônomos e MEI: vendas, estoque, clientes, fiado e contas, sem contabilês. Acesso antecipado para selecionados.">
+<meta name="twitter:description" content="Quanto sobrou pra você este mês? App Android para autônomos e MEI: vendas, estoque, clientes, fiado, contas e Pix, sem contabilês.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Erpocket",
   "alternateName": "ERPOCKET",
-  "description": "ERP de bolso offline para autônomos e MEI: lucro do mês, vendas, estoque, clientes, fiado e contas a pagar e receber, em linguagem simples. Acesso antecipado gratuito para selecionados, por 12 meses, mediante cadastro e análise — sem download aberto.",
+  "description": "ERP de bolso para autônomos e MEI: lucro do mês, vendas, estoque, clientes, fiado, contas a pagar e receber e cobrança Pix com QR Code, em linguagem simples. Acesso antecipado gratuito por 12 meses para selecionados, mediante cadastro e análise — sem download aberto.",
   "url": "https://nicolassugai.github.io/erpocket/",
   "operatingSystem": "Android",
   "applicationCategory": "BusinessApplication",
   "inLanguage": "pt-BR",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL", "availability": "https://schema.org/LimitedAvailability", "description": "Acesso antecipado gratuito por 12 meses para usuários selecionados, mediante cadastro e análise." },
+  "offers": [
+    { "@type": "Offer", "name": "Acesso Antecipado", "price": "0", "priceCurrency": "BRL", "availability": "https://schema.org/LimitedAvailability", "description": "Gratuito por 12 meses para usuários selecionados, mediante cadastro e análise." },
+    { "@type": "Offer", "name": "Pro", "price": "14.90", "priceCurrency": "BRL", "availability": "https://schema.org/PreOrder", "description": "Plano Pro planejado: R$ 14,90/mês ou R$ 149/ano, com nuvem, backup automático e integrações." }
+  ],
   "author": { "@type": "Person", "name": "Nicolas Sugai", "url": "https://github.com/NicolasSugai" }
 }
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23006B5E'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23FFFBF4' font-family='sans-serif' font-weight='bold'%3EE%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23006B5E'/%3E%3Cpath d='M18 20h26v7H26v4h15v7H26v5h18v7H18z' fill='%23FFFBF4'/%3E%3Ccircle cx='47' cy='47' r='7' fill='%23FF8A2A'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#F7F3EC; --surface:#FFFBF4; --ink:#1E1B16; --muted:#4A463F;
-  --primary:#006B5E; --primary-dark:#00463D; --mint:#8AD6C5; --mint-soft:#DFF3EC;
-  --peach:#FFEBDC; --orange:#FF8A2A; --brown:#9C4A00; --line:#D8D0C2;
-  --radius:20px;
+  --bg:#F7F3EC; --surface:#FFFBF4; --ink:#1E1B16; --muted:#55504A;
+  --primary:#006B5E; --primary-dark:#00463D; --primary-deep:#00332C;
+  --mint:#8AD6C5; --mint-soft:#DFF3EC; --mint-pale:#EFF8F4;
+  --peach:#FFEBDC; --orange:#E56E00; --orange-bright:#FF8A2A; --brown:#8A4200;
+  --line:#E2D9C8; --radius:22px;
+  --shadow:0 24px 60px -24px rgba(0,51,44,.35);
+  --shadow-sm:0 10px 30px -14px rgba(30,27,22,.28);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
-.wrap{max-width:960px;margin:0 auto;padding:0 20px}
-h1,h2,h3{line-height:1.15;letter-spacing:-.01em}
-h2{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:.6rem}
-p.lead{color:var(--muted);font-size:1.05rem;max-width:42rem}
-section{padding:52px 0}
-.btn{display:inline-block;background:var(--primary);color:#fff;font-weight:700;text-decoration:none;
-  padding:15px 26px;border-radius:999px;font-size:1.02rem;box-shadow:0 6px 18px rgba(0,107,94,.25)}
-.btn:hover{background:var(--primary-dark)}
-.btn.ghost{background:transparent;color:var(--primary);border:2px solid var(--primary);box-shadow:none}
-.btn.small{padding:11px 20px;font-size:.95rem}
-.chip{display:inline-block;background:var(--mint-soft);color:var(--primary-dark);font-weight:600;
-  font-size:.85rem;padding:5px 13px;border-radius:999px}
-/* topo */
-header{padding:18px 0}
-.top{display:flex;align-items:center;gap:12px}
-.logo{width:44px;height:44px;border-radius:12px;background:var(--primary);color:var(--surface);
-  display:grid;place-items:center;font-weight:800;font-size:1.35rem}
-.brand{font-weight:800;letter-spacing:.06em}
-.brand small{display:block;font-weight:500;letter-spacing:0;color:var(--muted);font-size:.82rem}
-.top nav{margin-left:auto;display:flex;gap:18px;font-size:.95rem}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2,h3,.brand,.price,.phone .num{font-family:"Manrope","Instrument Sans",system-ui,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+section{padding:76px 0}
+h2{font-size:clamp(1.75rem,4.4vw,2.5rem);font-weight:800;line-height:1.12;letter-spacing:-.02em;margin-bottom:14px}
+.lead{color:var(--muted);font-size:1.1rem;max-width:44rem}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;background:var(--mint-soft);color:var(--primary-dark);font-weight:700;font-size:.85rem;padding:7px 15px;border-radius:999px;margin-bottom:18px}
+.eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--orange-bright);flex:none}
+.btn{display:inline-flex;align-items:center;gap:9px;background:var(--primary);color:#fff;font-weight:700;text-decoration:none;padding:16px 30px;border-radius:999px;font-size:1.03rem;box-shadow:0 12px 26px -10px rgba(0,107,94,.55);transition:transform .15s,background .15s}
+.btn:hover{background:var(--primary-dark);transform:translateY(-1px)}
+.btn:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--orange-bright);outline-offset:3px}
+.btn.ghost{background:transparent;color:var(--primary-dark);border:2px solid var(--primary);box-shadow:none}
+.btn.ghost:hover{background:var(--mint-pale)}
+.btn.orange{background:var(--orange-bright);color:#2E1400;box-shadow:0 12px 26px -10px rgba(229,110,0,.55)}
+.btn.orange:hover{background:#F57A12}
+.btn.small{padding:12px 22px;font-size:.96rem}
+.note{font-size:.93rem;color:var(--muted)}
+/* ---------- topo ---------- */
+header{position:sticky;top:0;z-index:20;background:rgba(247,243,236,.88);backdrop-filter:blur(10px);border-bottom:1px solid rgba(226,217,200,.7)}
+.top{display:flex;align-items:center;gap:12px;padding:14px 0}
+.logo{width:44px;height:44px;border-radius:13px;background:linear-gradient(140deg,#00806F,var(--primary-dark));color:#fff;display:grid;place-items:center;font-weight:800;font-size:1.3rem;position:relative;flex:none;box-shadow:var(--shadow-sm)}
+.logo::after{content:"";position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:50%;background:var(--orange-bright);border:2.5px solid var(--bg)}
+.brand{font-weight:800;letter-spacing:.05em;font-size:1.05rem;line-height:1.15}
+.brand small{display:block;font-weight:500;letter-spacing:0;color:var(--muted);font-size:.8rem;font-family:"Instrument Sans",sans-serif}
+.top nav{margin-left:auto;display:flex;gap:26px;align-items:center;font-size:.97rem}
 .top nav a{color:var(--muted);text-decoration:none;font-weight:600}
 .top nav a:hover{color:var(--primary)}
-@media(max-width:640px){.top nav a:not(.keep){display:none}}
-/* hero */
-.hero{padding:34px 0 56px;text-align:left}
-.hero h1{font-size:clamp(2.1rem,6vw,3.4rem);margin:16px 0 14px}
-.hero h1 .hl{color:var(--primary)}
-.hero .sub{font-size:1.15rem;color:var(--muted);max-width:38rem;margin-bottom:26px}
+@media(max-width:720px){.top nav a:not(.keep){display:none}}
+/* ---------- hero ---------- */
+.hero{padding:64px 0 84px;position:relative}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(640px 420px at 88% 8%,rgba(138,214,197,.45),transparent 65%),radial-gradient(520px 380px at 4% 92%,rgba(255,138,42,.16),transparent 65%);pointer-events:none}
+.hero-grid{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+@media(max-width:880px){.hero-grid{grid-template-columns:1fr;gap:48px}}
+.hero h1{font-size:clamp(2.5rem,6.2vw,4rem);font-weight:800;line-height:1.06;letter-spacing:-.025em;margin-bottom:20px}
+.hero h1 .hl{color:var(--primary);position:relative;white-space:nowrap}
+.hero h1 .hl::after{content:"";position:absolute;left:0;right:0;bottom:.06em;height:.32em;background:rgba(255,138,42,.35);border-radius:99px;z-index:-1}
+.hero .sub{font-size:1.18rem;color:var(--muted);max-width:34rem;margin-bottom:32px}
 .cta-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-.note{font-size:.9rem;color:var(--muted);margin-top:14px}
-/* card-herói estilo app */
-.hero-card{background:var(--primary);color:#fff;border-radius:24px;padding:26px;margin-top:36px;max-width:480px;
-  box-shadow:0 14px 34px rgba(0,70,61,.28)}
-.hero-card .lbl{color:var(--mint);font-size:.92rem;font-weight:600}
-.hero-card .val{font-size:2.5rem;font-weight:800;margin:4px 0 10px}
-.hero-card .meta{display:flex;justify-content:space-between;font-size:.92rem;color:#DFF3EC}
-.bar{height:8px;background:rgba(255,255,255,.25);border-radius:99px;margin:8px 0 10px;overflow:hidden}
-.bar i{display:block;height:100%;width:81%;background:var(--orange);border-radius:99px}
-.hero-card .faltam{font-size:.94rem;color:#EAF7F2}
-/* grades e cards */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:26px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
-.card .ico{width:44px;height:44px;border-radius:12px;background:var(--mint-soft);display:grid;place-items:center;font-size:1.3rem;margin-bottom:12px}
-.card h3{font-size:1.08rem;margin-bottom:6px}
-.card p{color:var(--muted);font-size:.97rem}
-.pain .card{background:transparent;border-style:dashed}
+.hero .note{margin-top:20px;max-width:32rem}
+.ticks{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;font-size:.95rem;font-weight:600;color:var(--primary-dark);list-style:none}
+.ticks li::before{content:"✓ ";color:var(--orange);font-weight:800}
+/* ---------- mockups de celular ---------- */
+.phones{position:relative;display:flex;justify-content:center;min-height:560px}
+.phone{width:272px;flex:none;background:#14110D;border-radius:44px;padding:11px;box-shadow:var(--shadow);position:relative}
+.phone .screen{background:var(--bg);border-radius:35px;overflow:hidden;height:540px;display:flex;flex-direction:column;position:relative}
+.phone .notch{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:96px;height:24px;background:#14110D;border-radius:0 0 16px 16px;z-index:3}
+.phone.main{z-index:2}
+.phone.side{position:absolute;top:64px;right:-6px;transform:rotate(5deg) scale(.9);opacity:.98;z-index:1}
+@media(max-width:1080px){.phone.side{display:none}.phones{min-height:0}}
+.p-status{display:flex;justify-content:space-between;padding:12px 22px 4px;font-size:.72rem;font-weight:700;color:var(--muted)}
+.p-head{display:flex;justify-content:space-between;align-items:center;padding:12px 18px 4px}
+.p-head .hi{font-size:.82rem;color:var(--muted)}
+.p-head .hi b{display:block;color:var(--ink);font-size:1rem;font-family:"Manrope",sans-serif}
+.p-avatar{width:36px;height:36px;border-radius:50%;background:var(--peach);display:grid;place-items:center;font-weight:800;color:var(--brown);font-size:.85rem}
+.p-body{padding:12px 16px 16px;display:flex;flex-direction:column;gap:12px;flex:1}
+.p-hero{background:linear-gradient(150deg,#00806F,var(--primary-dark));color:#fff;border-radius:22px;padding:18px}
+.p-hero .lbl{color:var(--mint);font-size:.8rem;font-weight:700;letter-spacing:.02em}
+.p-hero .num{font-size:2rem;font-weight:800;margin:2px 0 12px;letter-spacing:-.02em}
+.p-bar{height:8px;background:rgba(255,255,255,.25);border-radius:99px;overflow:hidden;margin-bottom:9px}
+.p-bar i{display:block;height:100%;width:81%;background:var(--orange-bright);border-radius:99px}
+.p-hero .meta{display:flex;justify-content:space-between;font-size:.78rem;color:#DFF3EC}
+.p-hero .faltam{font-size:.82rem;color:#EAF7F2;margin-top:7px}
+.p-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.p-mini{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 13px}
+.p-mini .l{font-size:.72rem;color:var(--muted);font-weight:600}
+.p-mini .v{font-weight:800;font-size:1.02rem;font-family:"Manrope",sans-serif}
+.p-mini .d{font-size:.72rem;color:var(--primary);font-weight:700}
+.p-mini .d.warn{color:var(--brown)}
+.p-insight{background:var(--peach);border:1.5px dashed #F0B27E;border-radius:16px;padding:13px 15px;font-size:.83rem;color:#5C3405}
+.p-insight b{color:var(--brown)}
+.p-nav{margin-top:auto;display:flex;justify-content:space-around;padding:11px 8px 15px;background:var(--surface);border-top:1px solid var(--line);font-size:.68rem;font-weight:700;color:var(--muted)}
+.p-nav span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.p-nav .on{color:var(--primary)}
+.p-nav svg{width:20px;height:20px}
+.p-title{font-family:"Manrope",sans-serif;font-weight:800;font-size:1.08rem;padding:14px 18px 2px}
+.p-sub{font-size:.8rem;color:var(--muted);padding:0 18px}
+.p-seg{display:flex;background:#EDE6D6;border-radius:99px;padding:4px;margin:12px 16px 2px;font-size:.8rem;font-weight:700}
+.p-seg span{flex:1;text-align:center;padding:8px 0;border-radius:99px;color:var(--muted)}
+.p-seg .on{background:var(--primary);color:#fff;box-shadow:var(--shadow-sm)}
+.p-field{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:11px 15px}
+.p-field .l{font-size:.72rem;color:var(--muted);font-weight:600}
+.p-field .v{font-weight:700;font-size:.98rem}
+.p-field .v.big{font-size:1.5rem;font-weight:800;font-family:"Manrope",sans-serif}
+.p-chips{display:flex;gap:8px;flex-wrap:wrap}
+.p-chip{font-size:.78rem;font-weight:700;padding:7px 13px;border-radius:99px;background:var(--surface);border:1.5px solid var(--line);color:var(--muted)}
+.p-chip.on{background:var(--mint-soft);border-color:var(--primary);color:var(--primary-dark)}
+.p-btn{background:var(--primary);color:#fff;text-align:center;font-weight:800;border-radius:99px;padding:14px;font-size:.95rem;box-shadow:0 10px 20px -10px rgba(0,107,94,.6)}
+.p-btn.orange{background:var(--orange-bright);color:#2E1400}
+.p-row{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:11px 13px}
+.p-row .thumb{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;flex:none;font-size:.9rem}
+.p-row .t{font-weight:700;font-size:.88rem;line-height:1.3}
+.p-row .s{font-size:.74rem;color:var(--muted)}
+.p-row .r{margin-left:auto;text-align:right;font-weight:800;font-size:.88rem;font-family:"Manrope",sans-serif;white-space:nowrap}
+.p-row .r small{display:block;font-weight:700;font-size:.7rem;color:var(--primary)}
+.p-qr{width:148px;height:148px;margin:4px auto;background:#fff;border:1px solid var(--line);border-radius:18px;display:grid;place-items:center;padding:12px}
+.p-qr svg{width:100%;height:100%}
+.p-code{background:#EDE6D6;border-radius:12px;padding:9px 12px;font-size:.68rem;color:var(--muted);word-break:break-all;text-align:center;font-family:ui-monospace,monospace}
+.caption{text-align:center;margin-top:18px}
+/* vitrine de telas */
+.showcase{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:44px 28px;margin-top:52px;justify-items:center}
+.showcase figure{display:flex;flex-direction:column;align-items:center;gap:20px;max-width:320px;text-align:center}
+.showcase .phone{width:248px}
+.showcase .phone .screen{height:500px}
+.showcase figcaption h3{font-size:1.12rem;font-weight:800;margin-bottom:6px}
+.showcase figcaption p{color:var(--muted);font-size:.96rem}
+/* ---------- seções e cards ---------- */
+.alt{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:18px;margin-top:40px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:0 6px 20px -16px rgba(30,27,22,.35)}
+.alt .card{background:var(--bg)}
+.card .ico{width:48px;height:48px;border-radius:14px;background:var(--mint-soft);display:grid;place-items:center;margin-bottom:15px;color:var(--primary-dark)}
+.card .ico svg{width:24px;height:24px}
+.card h3{font-size:1.1rem;font-weight:800;margin-bottom:7px}
+.card p{color:var(--muted);font-size:.98rem}
+.pain-card{background:transparent;border:1.5px dashed #D9C9A8;box-shadow:none}
+.pain-card .quote{font-family:"Manrope",sans-serif;font-weight:800;font-size:1.12rem;margin-bottom:7px}
+.steps{counter-reset:passo}
+.step{position:relative;padding-top:34px}
+.step::before{counter-increment:passo;content:counter(passo);position:absolute;top:-20px;left:22px;width:42px;height:42px;border-radius:50%;background:var(--primary);color:#fff;font-family:"Manrope",sans-serif;font-weight:800;font-size:1.15rem;display:grid;place-items:center;box-shadow:0 10px 20px -8px rgba(0,107,94,.6)}
+.steps{margin-top:56px}
+/* pix */
+.pix-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:40px}
+@media(max-width:760px){.pix-grid{grid-template-columns:1fr}}
+.pix-card{border-radius:26px;padding:32px}
+.pix-card.receive{background:linear-gradient(155deg,#00806F,var(--primary-deep));color:#fff}
+.pix-card.pay{background:var(--surface);border:1px solid var(--line)}
+.pix-card h3{font-size:1.3rem;font-weight:800;margin-bottom:10px}
+.pix-card p{opacity:.92}
+.pix-card ul{list-style:none;margin-top:18px;display:grid;gap:11px;font-size:.98rem}
+.pix-card li{padding-left:28px;position:relative}
+.pix-card li::before{content:"✓";position:absolute;left:0;font-weight:800;color:var(--orange-bright)}
+.pix-card.pay li::before{color:var(--primary)}
 /* calculadora */
-.calc{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:26px;margin-top:26px;max-width:560px}
-.calc label{display:block;font-weight:600;font-size:.95rem;margin:14px 0 6px}
-.calc input{width:100%;padding:13px 15px;border:1px solid var(--line);border-radius:12px;font-size:1.05rem;background:#fff;color:var(--ink)}
-.calc input:focus{outline:2px solid var(--primary);border-color:transparent}
-.calc .out{margin-top:20px;background:var(--mint-soft);border-radius:16px;padding:18px}
-.calc .out .big{font-size:1.9rem;font-weight:800;color:var(--primary-dark)}
-.calc .out p{color:var(--muted);font-size:.93rem}
-/* preço */
-.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:26px;max-width:720px}
-.plan{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:26px}
-.plan.pro{border:2px dashed var(--orange);background:var(--peach)}
-.plan .price{font-size:2rem;font-weight:800;margin:8px 0}
-.plan ul{list-style:none;margin-top:12px}
-.plan li{padding:5px 0 5px 26px;position:relative;color:var(--muted)}
+.calc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+@media(max-width:820px){.calc-wrap{grid-template-columns:1fr}}
+.calc{background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:30px;box-shadow:var(--shadow-sm)}
+.calc label{display:block;font-weight:700;font-size:.95rem;margin:16px 0 7px}
+.calc label:first-child{margin-top:0}
+.calc input{width:100%;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;font-size:1.08rem;background:#fff;color:var(--ink);font-family:inherit}
+.calc .out{margin-top:24px;background:var(--mint-pale);border:1px solid var(--mint-soft);border-radius:18px;padding:20px}
+.calc .out .big{font-family:"Manrope",sans-serif;font-size:2.1rem;font-weight:800;color:var(--primary-dark);letter-spacing:-.02em}
+.calc .out p{color:var(--muted);font-size:.94rem}
+/* planos */
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;margin-top:44px;max-width:840px}
+.plan{background:var(--surface);border:1.5px solid var(--line);border-radius:28px;padding:34px;position:relative}
+.plan.featured{border:2px solid var(--primary);box-shadow:var(--shadow)}
+.plan .tag{position:absolute;top:-15px;left:30px;background:var(--orange-bright);color:#2E1400;font-weight:800;font-size:.8rem;padding:6px 15px;border-radius:999px}
+.plan .name{font-family:"Manrope",sans-serif;font-weight:800;font-size:1.15rem}
+.price{font-size:2.6rem;font-weight:800;letter-spacing:-.03em;margin:12px 0 2px}
+.price small{font-size:1rem;font-weight:600;color:var(--muted);letter-spacing:0}
+.plan .per{color:var(--muted);font-size:.96rem}
+.plan ul{list-style:none;margin:22px 0 28px;display:grid;gap:11px}
+.plan li{padding-left:29px;position:relative;color:var(--muted)}
 .plan li::before{content:"✓";position:absolute;left:0;color:var(--primary);font-weight:800}
-.plan li.no::before{content:"—";color:var(--muted)}
-/* tabela */
-table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);
-  border-radius:16px;overflow:hidden;margin-top:24px;font-size:.98rem}
-th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line)}
-th{background:var(--mint-soft);color:var(--primary-dark)}
+.plan li.no::before{content:"—";color:#B4AA97}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-top:36px;font-size:.98rem;box-shadow:var(--shadow-sm)}
+th,td{padding:15px 18px;text-align:left;border-bottom:1px solid var(--line)}
+th{background:var(--mint-soft);color:var(--primary-dark);font-family:"Manrope",sans-serif}
 tr:last-child td{border-bottom:none}
 td.r,th.r{text-align:right}
-tr.me td{font-weight:700;background:#F2FAF6}
+tr.me td{font-weight:700;background:var(--mint-pale)}
 /* faq */
-details{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:12px}
-summary{font-weight:700;cursor:pointer}
-details p{color:var(--muted);margin-top:10px}
-/* formulário de acesso antecipado */
-.acesso-box{background:var(--primary);color:#fff;border-radius:28px;padding:34px 26px;margin:20px 0 8px}
+.faq{max-width:780px;margin-top:36px;display:grid;gap:12px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px 24px}
+summary{font-weight:700;cursor:pointer;font-family:"Manrope",sans-serif;font-size:1.02rem}
+details p{color:var(--muted);margin-top:11px}
+/* acesso / contato */
+.acesso-box{background:linear-gradient(155deg,#00806F,var(--primary-deep));color:#fff;border-radius:34px;padding:52px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.acesso-box::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:rgba(255,138,42,.18);right:-140px;top:-170px}
+.acesso-box::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(138,214,197,.22);left:-110px;bottom:-150px}
+.acesso-grid{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:48px}
+@media(max-width:820px){.acesso-box{padding:36px 26px}.acesso-grid{grid-template-columns:1fr;gap:32px}}
 .acesso-box h2{color:#fff}
-.acesso-box p{color:#DFF3EC;max-width:36rem}
-.acesso-box form{display:grid;gap:12px;margin-top:22px;max-width:480px}
-.acesso-box input,.acesso-box select{width:100%;padding:14px 16px;border:none;border-radius:12px;font-size:1rem;background:#fff;color:var(--ink)}
-.acesso-box button{background:var(--orange);color:#331200;font-weight:800;border:none;cursor:pointer;
-  padding:15px 26px;border-radius:999px;font-size:1.02rem}
-.acesso-box .tiny{font-size:.86rem;color:#BFE6DA;margin-top:12px}
-footer{padding:36px 0 48px;color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);margin-top:20px}
+.acesso-box p{color:#DFF3EC}
+.acesso-box ul{list-style:none;margin-top:22px;display:grid;gap:11px;color:#EAF7F2}
+.acesso-box li{padding-left:28px;position:relative}
+.acesso-box li::before{content:"✓";position:absolute;left:0;color:var(--orange-bright);font-weight:800}
+.acesso-box form{display:grid;gap:12px}
+.acesso-box label{font-size:.88rem;font-weight:700;color:#BFE6DA;margin-bottom:-6px}
+.acesso-box input,.acesso-box select{width:100%;padding:15px 17px;border:none;border-radius:14px;font-size:1rem;background:#fff;color:var(--ink);font-family:inherit}
+.acesso-box button{margin-top:6px;background:var(--orange-bright);color:#2E1400;font-weight:800;border:none;cursor:pointer;padding:17px 28px;border-radius:999px;font-size:1.05rem;font-family:"Manrope",sans-serif;transition:background .15s,transform .15s}
+.acesso-box button:hover{background:#F57A12;transform:translateY(-1px)}
+.acesso-box .tiny{font-size:.87rem;color:#BFE6DA;margin-top:14px}
+.contact-card{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:38px;display:flex;flex-wrap:wrap;gap:26px;align-items:center;box-shadow:var(--shadow-sm)}
+.contact-card .who{display:flex;gap:16px;align-items:center;min-width:260px;flex:1}
+.contact-card .face{width:58px;height:58px;border-radius:50%;background:linear-gradient(140deg,var(--peach),#FFD9B8);display:grid;place-items:center;font-family:"Manrope",sans-serif;font-weight:800;color:var(--brown);font-size:1.2rem;flex:none}
+footer{padding:48px 0 56px;color:var(--muted);font-size:.93rem;border-top:1px solid var(--line)}
 footer a{color:var(--primary);font-weight:600;text-decoration:none}
+footer a:hover{text-decoration:underline}
+.foot{display:flex;flex-wrap:wrap;gap:18px 34px;align-items:center;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -138,77 +251,239 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
 <header><div class="wrap top">
   <div class="logo" aria-hidden="true">E</div>
   <div class="brand">ERPOCKET<small>o ERP de bolso do autônomo</small></div>
-  <nav>
+  <nav aria-label="Navegação principal">
+    <a href="#telas">O app</a>
     <a href="#funcoes">Funções</a>
-    <a href="#preco">Preço</a>
+    <a href="#planos">Planos</a>
     <a href="#faq">Dúvidas</a>
-    <a class="keep" href="#acesso">Pedir acesso antecipado</a>
+    <a class="keep btn small" href="#acesso" style="color:#fff">Pedir acesso</a>
   </nav>
 </div></header>
 
-<main class="wrap">
+<main>
 
-  <section class="hero">
-    <span class="chip">Acesso antecipado — vagas selecionadas · Grátis para selecionados · Offline</span>
-    <h1>Erpocket: quanto <span class="hl">sobrou pra você</span> este mês?</h1>
-    <p class="sub">Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não sabe se lucrou ou só girou dinheiro, o Erpocket mostra a resposta na tela inicial — em linguagem simples, sem contabilês, direto no seu celular.</p>
-    <div class="cta-row" id="pedir-acesso">
-      <a class="btn" href="#acesso">Pedir acesso antecipado</a>
-      <a class="btn ghost" href="#como-funciona">Como funciona</a>
+  <!-- HERO -->
+  <div class="hero"><div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow"><i></i>Acesso antecipado · vagas selecionadas · 12 meses grátis</span>
+      <h1>Quanto <span class="hl">sobrou pra você</span> este mês?</h1>
+      <p class="sub">Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não sabe se lucrou ou só girou dinheiro, o Erpocket mostra a resposta na tela inicial — em linguagem simples, sem contabilês, direto no seu celular.</p>
+      <div class="cta-row">
+        <a class="btn" href="#acesso">Pedir acesso antecipado</a>
+        <a class="btn ghost" href="#telas">Ver o app</a>
+      </div>
+      <ul class="ticks">
+        <li>Sem limite de pedidos</li>
+        <li>Funciona offline no dia a dia</li>
+        <li>Seus dados são seus</li>
+      </ul>
+      <p class="note" style="margin-top:22px"><strong>Não há download aberto:</strong> nesta fase o Erpocket é restrito a um grupo selecionado de autônomos e MEIs. Cadastre-se — se o seu perfil for validado, seu e-mail vira seu usuário e você recebe o acesso, gratuito por 12 meses.</p>
     </div>
-    <p class="note"><strong>Não há download aberto:</strong> o Erpocket está em acesso antecipado, restrito a um grupo selecionado de autônomos e MEIs. Cadastre-se abaixo — se o seu perfil for validado, você recebe o acesso por e-mail, gratuito por 12 meses.</p>
 
-    <div class="hero-card" aria-label="Exemplo da tela inicial do Erpocket">
-      <div class="lbl">Seu lucro livre</div>
-      <div class="val">R$ 4.860,00</div>
-      <div class="meta"><span>Meta do mês: R$ 6.000,00</span><span>81%</span></div>
-      <div class="bar"><i></i></div>
-      <div class="faltam">Faltam R$ 1.140,00 para bater sua meta com folga.</div>
+    <div class="phones" role="img" aria-label="Exemplo das telas do Erpocket: relatórios com lucro livre do mês e lançamento rápido de venda">
+      <!-- tela principal: Relatórios -->
+      <div class="phone main" aria-hidden="true">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="p-status"><span>9:41</span><span>▂▄▆ ▰</span></div>
+          <div class="p-head"><div class="hi">Olá,<b>Loja da Ana</b></div><div class="p-avatar">A</div></div>
+          <div class="p-body">
+            <div class="p-hero">
+              <div class="lbl">Seu lucro livre · dezembro</div>
+              <div class="num">R$ 4.860,00</div>
+              <div class="meta"><span>Meta: R$ 6.000</span><span>81%</span></div>
+              <div class="p-bar"><i></i></div>
+              <div class="faltam">Faltam R$ 1.140 pra bater sua meta com folga.</div>
+            </div>
+            <div class="p-grid">
+              <div class="p-mini"><div class="l">Faturamento</div><div class="v">R$ 9.240</div><div class="d">▲ 12% no mês</div></div>
+              <div class="p-mini"><div class="l">Custos</div><div class="v">R$ 4.380</div><div class="d warn">3 contas vencendo</div></div>
+              <div class="p-mini"><div class="l">A receber</div><div class="v">R$ 1.150</div><div class="d">5 clientes</div></div>
+              <div class="p-mini"><div class="l">Margem média</div><div class="v">52%</div><div class="d">saudável</div></div>
+            </div>
+            <div class="p-insight"><b>💡 O que mais dá retorno:</b> camiseta básica — R$ 31 de lucro por peça, 68 vendidas no mês.</div>
+            <div class="p-nav">
+              <span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Relatórios</span>
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Lançar</span>
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>Catálogo</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- tela lateral: Lançamento rápido -->
+      <div class="phone side" aria-hidden="true">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="p-status"><span>9:41</span><span>▂▄▆ ▰</span></div>
+          <div class="p-title">Lançamento rápido</div>
+          <div class="p-seg"><span class="on">Produto</span><span>Serviço</span><span>Despesa</span></div>
+          <div class="p-body">
+            <div class="p-field"><div class="l">O que você vendeu?</div><div class="v">Camiseta básica P</div></div>
+            <div class="p-field"><div class="l">Valor da venda</div><div class="v big">R$ 69,90</div></div>
+            <div class="p-insight"><b>Preço sugerido:</b> R$ 69,09 pra margem de 45% sobre o custo de R$ 38.</div>
+            <div class="p-chips"><span class="p-chip on">Pix</span><span class="p-chip">Cartão</span><span class="p-chip">Dinheiro</span><span class="p-chip">Fiado</span></div>
+            <div class="p-btn" style="margin-top:auto">Registrar venda</div>
+          </div>
+        </div>
+      </div>
     </div>
-    <p class="note">Tela de exemplo, com dados fictícios.</p>
-  </section>
+  </div></div>
 
-  <section id="como-funciona">
-    <h2>Acesso antecipado — vagas selecionadas</h2>
-    <p class="lead">Nesta fase, o Erpocket é liberado só para quem se cadastra e é selecionado. Assim, cada usuário novo entra acompanhado, e o feedback de quem vende de verdade decide o que vem depois.</p>
-    <div class="grid">
-      <div class="card"><div class="ico">1️⃣</div><h3>Você se cadastra</h3><p>Preencha o formulário abaixo com nome, e-mail de acesso, WhatsApp, tipo de negócio e o que você vende. O cadastro chega por e-mail para o Nicolas.</p></div>
-      <div class="card"><div class="ico">2️⃣</div><h3>Análise e seleção</h3><p>Cada cadastro é analisado pessoalmente. As vagas são limitadas nesta fase — se o seu perfil combinar com o momento do app, você é selecionado.</p></div>
-      <div class="card"><div class="ico">3️⃣</div><h3>Você recebe o acesso</h3><p>Seu e-mail vira seu usuário e você recebe, por e-mail, uma senha temporária e um código de ativação para começar a usar.</p></div>
-    </div>
-    <p class="note" style="margin-top:18px">O acesso antecipado é <strong>gratuito por 12 meses</strong> para os selecionados. E pode ficar tranquilo quanto aos seus dados: <strong>ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis</strong> — nada se perde.</p>
-    <p style="margin-top:18px"><a class="btn small" href="#acesso">Pedir acesso antecipado</a></p>
-  </section>
-
-  <section class="pain">
+  <!-- DORES -->
+  <section style="padding-top:20px"><div class="wrap">
+    <span class="eyebrow"><i></i>Se você vende por conta própria</span>
     <h2>Você reconhece alguma dessas?</h2>
     <div class="grid">
-      <div class="card"><h3>💸 “Vendi bem, mas cadê o dinheiro?”</h3><p>Faturamento alto não é lucro. Sem separar custo, taxa e fiado, o mês fecha no escuro.</p></div>
-      <div class="card"><h3>📒 Caderno, planilha e “de cabeça”</h3><p>Controle espalhado vira retrabalho — e some justamente na hora de cobrar um cliente.</p></div>
-      <div class="card"><h3>🏠 Dinheiro de casa misturado com o da empresa</h3><p>Sem separar, você nunca sabe se o negócio se paga ou se é você pagando por ele.</p></div>
-      <div class="card"><h3>⚠️ Medo de estourar o limite do MEI</h3><p>Descobrir tarde demais custa caro. Melhor acompanhar o ano inteiro, mês a mês.</p></div>
+      <div class="card pain-card"><div class="quote">“Vendi bem, mas cadê o dinheiro?”</div><p>Faturamento alto não é lucro. Sem separar custo, taxa e fiado, o mês fecha no escuro.</p></div>
+      <div class="card pain-card"><div class="quote">Caderno, planilha e “de cabeça”</div><p>Controle espalhado vira retrabalho — e some justamente na hora de cobrar um cliente.</p></div>
+      <div class="card pain-card"><div class="quote">Dinheiro de casa misturado com o da empresa</div><p>Sem separar, você nunca sabe se o negócio se paga ou se é você pagando por ele.</p></div>
+      <div class="card pain-card"><div class="quote">Medo de estourar o limite do MEI</div><p>Descobrir tarde demais custa caro. Melhor acompanhar o ano inteiro, mês a mês.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="funcoes">
-    <h2>O que o Erpocket faz hoje</h2>
-    <p class="lead">Tudo abaixo já funciona para quem está no acesso antecipado, 100% offline no celular.</p>
+  <!-- TELAS -->
+  <section class="alt" id="telas"><div class="wrap">
+    <span class="eyebrow"><i></i>Por dentro do app</span>
+    <h2>Simples de olhar. Sério por dentro.</h2>
+    <p class="lead">Três abas, linguagem de gente e a resposta que importa logo na primeira tela. Exemplos com dados fictícios.</p>
+
+    <div class="showcase">
+      <figure>
+        <div class="phone" role="img" aria-label="Tela de lançamento rápido do Erpocket, registrando uma venda com preço sugerido por margem">
+          <div class="notch"></div>
+          <div class="screen" aria-hidden="true">
+            <div class="p-status"><span>9:41</span><span>▂▄▆ ▰</span></div>
+            <div class="p-title">Lançamento rápido</div>
+            <div class="p-sub">Venda, serviço ou despesa em segundos.</div>
+            <div class="p-seg"><span class="on">Produto</span><span>Serviço</span><span>Despesa</span></div>
+            <div class="p-body">
+              <div class="p-field"><div class="l">O que você vendeu?</div><div class="v">Tênis corrida 42</div></div>
+              <div class="p-grid">
+                <div class="p-field"><div class="l">Custo</div><div class="v">R$ 110,00</div></div>
+                <div class="p-field"><div class="l">Preço</div><div class="v">R$ 189,90</div></div>
+              </div>
+              <div class="p-insight"><b>Margem de 42%</b> — sobram <b>R$ 79,90</b> nessa venda.</div>
+              <div class="p-chips"><span class="p-chip on">Pix</span><span class="p-chip">Cartão</span><span class="p-chip">Fiado</span></div>
+              <div class="p-btn" style="margin-top:auto">Registrar venda</div>
+            </div>
+          </div>
+        </div>
+        <figcaption><h3>Lançar sem pensar duas vezes</h3><p>Uma tela só, com sugestão de preço pela margem que você quer. Vendeu, lançou, baixou o estoque.</p></figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone" role="img" aria-label="Tela de cobrança Pix do Erpocket, com QR Code e Pix copia e cola gerados pelo app">
+          <div class="notch"></div>
+          <div class="screen" aria-hidden="true">
+            <div class="p-status"><span>9:41</span><span>▂▄▆ ▰</span></div>
+            <div class="p-title">Cobrar no Pix</div>
+            <div class="p-sub">Pedido da Juliana · 2 itens</div>
+            <div class="p-body">
+              <div class="p-field" style="text-align:center"><div class="l">Valor da cobrança</div><div class="v big">R$ 139,80</div></div>
+              <div class="p-qr">
+                <svg viewBox="0 0 100 100" fill="#1E1B16" aria-hidden="true"><rect x="4" y="4" width="26" height="26" rx="4"/><rect x="10" y="10" width="14" height="14" rx="2" fill="#fff"/><rect x="14" y="14" width="6" height="6"/><rect x="70" y="4" width="26" height="26" rx="4"/><rect x="76" y="10" width="14" height="14" rx="2" fill="#fff"/><rect x="80" y="14" width="6" height="6"/><rect x="4" y="70" width="26" height="26" rx="4"/><rect x="10" y="76" width="14" height="14" rx="2" fill="#fff"/><rect x="14" y="80" width="6" height="6"/><rect x="40" y="6" width="7" height="7"/><rect x="54" y="12" width="7" height="7"/><rect x="40" y="22" width="7" height="7"/><rect x="6" y="40" width="7" height="7"/><rect x="20" y="48" width="7" height="7"/><rect x="38" y="40" width="9" height="9"/><rect x="54" y="34" width="7" height="7"/><rect x="70" y="42" width="7" height="7"/><rect x="86" y="52" width="7" height="7"/><rect x="46" y="56" width="7" height="7"/><rect x="62" y="62" width="9" height="9"/><rect x="82" y="72" width="7" height="7"/><rect x="44" y="78" width="7" height="7"/><rect x="58" y="88" width="7" height="7"/><rect x="74" y="86" width="7" height="7"/><rect x="34" y="64" width="7" height="7"/></svg>
+              </div>
+              <div class="p-code">00020126580014br.gov.bcb.pix0136a1b2c3…5204000053039865406139.80</div>
+              <div class="p-chips" style="justify-content:center"><span class="p-chip on">Copiar código</span><span class="p-chip">Enviar no WhatsApp</span></div>
+              <div class="p-btn orange" style="margin-top:auto">Confirmar recebimento</div>
+            </div>
+          </div>
+        </div>
+        <figcaption><h3>Cobrança Pix gerada pelo app</h3><p>QR Code e copia e cola com o valor certo, direto pra sua conta. Caiu, você confirma e a baixa entra no lucro.</p></figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone" role="img" aria-label="Tela de catálogo e clientes do Erpocket, com margem por item e alerta de estoque baixo">
+          <div class="notch"></div>
+          <div class="screen" aria-hidden="true">
+            <div class="p-status"><span>9:41</span><span>▂▄▆ ▰</span></div>
+            <div class="p-title">Catálogo</div>
+            <div class="p-seg"><span class="on">Itens</span><span>Clientes</span></div>
+            <div class="p-body">
+              <div class="p-row"><div class="thumb" style="background:var(--mint-soft);color:var(--primary-dark)">C</div><div><div class="t">Camiseta básica</div><div class="s">Estoque: 34 un.</div></div><div class="r">R$ 69,90<small>+R$ 31,90/un.</small></div></div>
+              <div class="p-row"><div class="thumb" style="background:var(--peach);color:var(--brown)">T</div><div><div class="t">Tênis corrida</div><div class="s">⚠ Estoque baixo: 3 un.</div></div><div class="r">R$ 189,90<small>+R$ 79,90/un.</small></div></div>
+              <div class="p-row"><div class="thumb" style="background:#EDE6D6;color:var(--muted)">B</div><div><div class="t">Boné aba reta</div><div class="s">Estoque: 18 un.</div></div><div class="r">R$ 59,90<small>+R$ 27,40/un.</small></div></div>
+              <div class="p-insight"><b>Juliana</b> comprou 9 vezes — na próxima, ganha <b>10% de desconto</b> pela fidelidade. 🎁</div>
+              <div class="p-btn" style="margin-top:auto">+ Novo item</div>
+            </div>
+          </div>
+        </div>
+        <figcaption><h3>Catálogo e clientes juntos</h3><p>Margem e lucro por item, alerta de estoque baixo e fidelidade automática: a cada N compras, desconto ou brinde.</p></figcaption>
+      </figure>
+    </div>
+  </div></section>
+
+  <!-- COMO FUNCIONA -->
+  <section id="como-funciona"><div class="wrap">
+    <span class="eyebrow"><i></i>Acesso antecipado</span>
+    <h2>Como entrar — vagas selecionadas</h2>
+    <p class="lead">Nesta fase, cada usuário novo entra acompanhado, e o feedback de quem vende de verdade decide o que vem depois.</p>
+    <div class="grid steps">
+      <div class="card step"><h3>Você se cadastra</h3><p>Nome, e-mail de acesso, WhatsApp, tipo de negócio e o que você vende. Leva um minuto, no formulário abaixo.</p></div>
+      <div class="card step"><h3>Análise e seleção</h3><p>Cada cadastro é analisado pessoalmente pelo Nicolas. As vagas são limitadas nesta fase.</p></div>
+      <div class="card step"><h3>Você recebe o acesso</h3><p>Seu e-mail vira seu usuário e você recebe uma senha temporária — trocada por uma sua no primeiro acesso. Grátis por 12 meses, com contagem nas Configurações.</p></div>
+    </div>
+    <p class="note" style="margin-top:26px">E quando os 12 meses acabarem? <strong>Seus dados continuam seus:</strong> você segue consultando tudo e exportando o backup — só as funções de lançar travam até renovar. Nada se perde, nunca.</p>
+  </div></section>
+
+  <!-- FUNÇÕES -->
+  <section class="alt" id="funcoes"><div class="wrap">
+    <span class="eyebrow"><i></i>O que já funciona</span>
+    <h2>Tudo isso, hoje, no seu celular</h2>
+    <p class="lead">Sem mensalidade nesta fase, sem limite de pedidos e sem precisar de internet no dia a dia.</p>
     <div class="grid">
-      <div class="card"><div class="ico">💚</div><h3>“Sobrou pra mim este mês”</h3><p>Lucro livre com meta do mês, faturamento, custos, a receber e margem média — hoje, 7 dias ou o mês.</p></div>
-      <div class="card"><div class="ico">⚡</div><h3>Lançamento rápido</h3><p>Venda, serviço ou despesa numa tela só, com sugestão de preço por margem e formas de pagamento.</p></div>
-      <div class="card"><div class="ico">📦</div><h3>Catálogo e estoque</h3><p>Produtos e serviços com custo, margem e lucro por unidade. Vender baixa o estoque e lança no financeiro. Fiado pelo botão Vender, com vencimento e cobrança.</p></div>
-      <div class="card"><div class="ico">👥</div><h3>Clientes sem complicação</h3><p>Cadastro rápido, WhatsApp, CPF/CNPJ e e-mail opcionais, ficha com histórico e lembrete gentil pronto pra copiar e colar no WhatsApp.</p></div>
-      <div class="card"><div class="ico">🧾</div><h3>A pagar e a receber com etapas</h3><p>Pedido → anexar nota → conferir → liberar → pago ou recebido. Controle de verdade, em palavras simples.</p></div>
-      <div class="card"><div class="ico">🛒</div><h3>Pedidos com vários itens</h3><p>Do catálogo ou avulsos, com total calculado. Importação manual de pedidos de marketplace enquanto a conexão automática não chega.</p></div>
-      <div class="card"><div class="ico">🎯</div><h3>Radar do limite MEI</h3><p>Faturamento do ano contra o limite, com alerta antes de estourar.</p></div>
-      <div class="card"><div class="ico">🎁</div><h3>Fidelidade configurável</h3><p>A cada N compras, desconto ou brinde na próxima. O app conta e avisa — você só entrega o prêmio.</p></div>
-      <div class="card"><div class="ico">🔔</div><h3>Avisos que ajudam</h3><p>Contas vencendo, estoque baixo e pedidos novos, com notificação diária no celular.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></div><h3>“Sobrou pra mim este mês”</h3><p>Lucro livre com meta, faturamento, custos, a receber e margem média — hoje, 7 dias ou o mês.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div><h3>Lançamento rápido</h3><p>Venda, serviço ou despesa numa tela só, com preço sugerido por margem e formas de pagamento.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg></div><h3>Catálogo e estoque</h3><p>Custo, margem e lucro por unidade. Vender baixa o estoque e lança no financeiro. Alerta de estoque baixo.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 5.2a3.5 3.5 0 010 5.9M18.5 15.3c1.6.7 2.7 2.2 3 4.7"/></svg></div><h3>Clientes e fiado</h3><p>Cadastro rápido com WhatsApp, ficha com histórico, vencimento do fiado e lembrete gentil pronto pra enviar.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/></svg></div><h3>A pagar e a receber com etapas</h3><p>Pedido → anexar nota → conferir → liberar → pago ou recebido. Controle de verdade, em palavras simples.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></div><h3>Radar do limite MEI</h3><p>Faturamento do ano contra o limite, com alerta antes de estourar — sem susto no fim do ano.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11h16v10H4zM12 11v10M4 7h16v4H4zM12 7c-4 0-5-4-2.5-4S12 7 12 7zm0 0c4 0 5-4 2.5-4S12 7 12 7z"/></svg></div><h3>Fidelidade configurável</h3><p>A cada N compras, desconto ou brinde na próxima. O app conta e avisa — você só entrega o prêmio.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><h3>Pedidos completos</h3><p>Vários itens por pedido, do catálogo ou avulsos. Importação manual de marketplace enquanto a conexão automática não chega.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16v-5a6 6 0 10-12 0v5l-2 3h16zM10 21a2.2 2.2 0 004 0"/></svg></div><h3>Avisos que ajudam</h3><p>Contas vencendo, estoque baixo, cobranças aguardando — com notificação diária no celular.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section>
-    <h2>Quanto cobrar? Testa aqui</h2>
-    <p class="lead">A mesma conta que o app faz pra você: custo + taxas + lucro desejado = preço sem chute.</p>
+  <!-- PIX -->
+  <section id="pix"><div class="wrap">
+    <span class="eyebrow"><i></i>Receber e pagar</span>
+    <h2>Pix sem sair do controle</h2>
+    <p class="lead">O Erpocket gera a cobrança, direciona pro seu banco e registra tudo ligado à venda ou à conta. O dinheiro cai direto na sua conta — sem intermediário e sem taxa do app.</p>
+    <div class="pix-grid">
+      <div class="pix-card receive">
+        <h3>Receber de cliente</h3>
+        <p>Cadastre sua chave Pix uma vez. Na venda, no pedido ou na conta a receber, o app gera a cobrança com o valor certo.</p>
+        <ul>
+          <li>QR Code e Pix copia e cola gerados na hora</li>
+          <li>Enviar pelo WhatsApp ou mostrar na tela</li>
+          <li>Recibo/cobrança em PDF com o QR, pra mandar junto</li>
+          <li>Caiu na conta? Um toque confirma e dá baixa no lucro</li>
+          <li>Lembrete gentil já vai com o código de pagamento</li>
+        </ul>
+      </div>
+      <div class="pix-card pay">
+        <h3>Pagar fornecedor</h3>
+        <p>Conta conferida e liberada nas etapas? O app prepara o pagamento e te leva pro banco.</p>
+        <ul>
+          <li>Gera o Pix pela chave salva do fornecedor</li>
+          <li>Ou cola o código/boleto que ele te mandou</li>
+          <li>Confere código e valor — avisa se divergir da conta</li>
+          <li>Abre o app do seu banco com o código copiado</li>
+          <li>Na volta, pergunta “Pagou?” e baixa com comprovante</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note" style="margin-top:22px">Honesto, como tudo aqui: gerar, conferir e direcionar é automático; confirmar que o dinheiro caiu é um toque seu, porque o app não tem acesso ao seu banco. Confirmação automática e boleto registrado são itens do Pro, com gateway.</p>
+  </div></section>
+
+  <!-- CALCULADORA -->
+  <section class="alt"><div class="wrap calc-wrap">
+    <div>
+      <span class="eyebrow"><i></i>Precificação sem chute</span>
+      <h2>Quanto cobrar? Testa aqui.</h2>
+      <p class="lead">A mesma conta que o app faz pra você em cada lançamento: custo + taxas + o lucro que você quer = preço certo. A maioria precifica “no olho” e descobre no fim do mês que trabalhou de graça.</p>
+      <p style="margin-top:22px"><a class="btn ghost" href="#acesso">Quero isso no meu celular</a></p>
+    </div>
     <div class="calc">
       <label for="custo">Custo do produto ou serviço (R$)</label>
       <input id="custo" type="number" inputmode="decimal" min="0" step="0.01" value="38">
@@ -216,148 +491,177 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
       <input id="taxa" type="number" inputmode="decimal" min="0" max="90" step="0.1" value="0">
       <label for="margem">Margem que você quer (%)</label>
       <input id="margem" type="number" inputmode="decimal" min="0" max="90" step="1" value="45">
-      <div class="out">
+      <div class="out" aria-live="polite">
         <div>Preço sugerido</div>
         <div class="big" id="preco">R$ 69,09</div>
         <p id="detalhe">Lucro por venda: R$ 31,09</p>
       </div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="preco">
+  <!-- PLANOS -->
+  <section id="planos"><div class="wrap">
+    <span class="eyebrow"><i></i>Planos e preços</span>
     <h2>Preço simples, sem pegadinha</h2>
-    <p class="lead">Para os selecionados, o acesso antecipado é gratuito por 12 meses. O Pro, quando existir, paga só o que tem custo pra manter: nuvem, integrações e nota.</p>
+    <p class="lead">Hoje, para os selecionados, é grátis por 12 meses. O Pro, quando existir, paga só o que tem custo pra manter: nuvem, integrações e nota. Um plano pago só — sem Pro, Plus e Premium pra confundir.</p>
+
     <div class="plans">
-      <div class="plan">
-        <span class="chip">Acesso antecipado</span>
+      <div class="plan featured">
+        <span class="tag">Vagas selecionadas</span>
+        <div class="name">Acesso Antecipado</div>
         <div class="price">Grátis</div>
-        <p>Para selecionados, por 12 meses, sem limite de pedidos.</p>
+        <p class="per">por <strong>12 meses</strong>, para quem for selecionado</p>
         <ul>
-          <li>App completo offline no celular</li>
-          <li>Vendas, estoque, clientes e financeiro</li>
-          <li>Radar MEI, precificação e fiado</li>
-          <li>Backup manual em arquivo</li>
-          <li class="no">Nuvem e sincronização</li>
+          <li>App completo, sem limite de pedidos</li>
+          <li>Vendas, estoque, clientes, fiado e financeiro</li>
+          <li>Cobrança Pix com QR e pagamento direcionado</li>
+          <li>Radar MEI, precificação e fidelidade</li>
+          <li>Conta própria com login e backup em arquivo</li>
+          <li>Ao vencer: dados consultáveis e exportáveis</li>
         </ul>
-        <p style="margin-top:18px"><a class="btn small" href="#acesso">Pedir acesso antecipado</a></p>
+        <a class="btn" href="#acesso">Pedir acesso antecipado</a>
       </div>
-      <div class="plan pro">
-        <span class="chip">Em breve</span>
-        <div class="price">Pro · R$ 14,90<span style="font-size:1rem;font-weight:600">/mês</span></div>
-        <p>Planejado — ainda não existe e nada é cobrado hoje.</p>
+      <div class="plan">
+        <div class="name">Pro</div>
+        <div class="price">R$ 14,90<small>/mês</small></div>
+        <p class="per">ou <strong>R$ 149/ano</strong> (2 meses grátis) · em breve</p>
         <ul>
-          <li>Tudo do Grátis</li>
-          <li>Conta, nuvem e backup automático</li>
+          <li>Tudo do Acesso Antecipado</li>
+          <li>Nuvem, sincronização e backup automático</li>
           <li>Pedidos Mercado Livre/Shopee automáticos</li>
-          <li>Cobrança Pix com baixa automática</li>
+          <li>Cobrança Pix com baixa automática e boleto</li>
           <li>Nota fiscal, depois dos primeiros pagantes</li>
+          <li>Quem testou no antecipado: 50% no 1º ano</li>
         </ul>
-        <p style="margin-top:18px"><a class="btn small ghost" href="#acesso">Pedir acesso antecipado</a></p>
+        <a class="btn ghost" href="#acesso">Entrar pelo acesso antecipado</a>
       </div>
     </div>
 
-    <table aria-label="Comparativo de preços">
-      <tr><th>ERP</th><th class="r">Plano de entrada (nov–dez/2026)</th></tr>
-      <tr class="me"><td>Erpocket</td><td class="r">Grátis para selecionados (acesso antecipado, 12 meses) · Pro planejado: R$ 14,90/mês</td></tr>
+    <table aria-label="Comparativo de preços de ERPs">
+      <tr><th scope="col">ERP</th><th scope="col" class="r">Plano de entrada (nov–dez/2026)</th></tr>
+      <tr class="me"><td>Erpocket</td><td class="r">Grátis por 12 meses (selecionados) · Pro R$ 14,90/mês</td></tr>
       <tr><td>Bling (Cobalto)</td><td class="r">~R$ 60/mês</td></tr>
       <tr><td>Olist/Tiny (Avance)</td><td class="r">~R$ 66/mês</td></tr>
       <tr><td>Conta Azul (MEI)</td><td class="r">~R$ 179,90/mês</td></tr>
     </table>
-    <p class="note">Preços consultados em nov–dez/2026 e sujeitos a mudança; confira no site de cada um. Os outros são sistemas maiores, nascidos no computador. O Erpocket é celular primeiro, linguagem simples e só o essencial bem feito.</p>
-  </section>
+    <p class="note" style="margin-top:14px">Preços consultados em nov–dez/2026, sujeitos a mudança — confira no site de cada um. Os outros são sistemas maiores, nascidos no computador. O Erpocket é celular primeiro, linguagem simples e só o essencial bem feito.</p>
+  </div></section>
 
-  <section>
-    <h2>Seus dados ficam com você</h2>
+  <!-- SEGURANÇA -->
+  <section class="alt" id="seguranca"><div class="wrap">
+    <span class="eyebrow"><i></i>Seus dados, suas regras</span>
+    <h2>Segurança sem letra miúda</h2>
     <div class="grid">
-      <div class="card"><div class="ico">📴</div><h3>100% offline no dia a dia</h3><p>Depois de ativado com seu código, vendas, clientes e financeiro ficam só no seu celular — funciona na feira, na rua e na entrega, sem internet.</p></div>
-      <div class="card"><div class="ico">🔒</div><h3>Ninguém vê seus dados</h3><p>Nem o desenvolvedor. Não há rastreamento nem envio dos seus dados de uso, e o código é aberto pra qualquer um auditar.</p></div>
-      <div class="card"><div class="ico">💾</div><h3>Seus dados não se perdem</h3><p>Exporte o backup em Configurações → Backup e guarde onde quiser. Trocou de celular? Importa e continua. E ao fim dos 12 meses de acesso antecipado, seus dados continuam consultáveis e exportáveis.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></div><h3>Conta só pra aprovados</h3><p>Login com seu e-mail e senha (trocada por você no primeiro acesso). Ninguém entra sem aprovação — nem cadastro aberto, nem curioso.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12a15 15 0 0120 0M5.5 15.5a10 10 0 0113 0M9 19a5.5 5.5 0 016 0"/><circle cx="12" cy="21.5" r="1" fill="currentColor"/><path d="M3 3l18 18"/></svg></div><h3>Offline no dia a dia</h3><p>Vendas, clientes e financeiro ficam no seu celular e funcionam na feira, na rua e na entrega, sem internet.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></div><h3>Nada fica refém</h3><p>Exporte o backup quando quiser e importe em outro celular. Acesso vencido não apaga nada: consultar e exportar é pra sempre.</p></div>
+      <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></div><h3>Código aberto</h3><p>O Erpocket é público no GitHub (licença MIT). Qualquer pessoa pode auditar o que o app faz — inclusive com os seus dados.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="faq">
-    <h2>Dúvidas frequentes</h2>
-    <details><summary>Como consigo o app?</summary>
-      <p>Não há download aberto nesta fase. Você se cadastra no formulário de <a href="#acesso">acesso antecipado</a> (nome, e-mail de acesso, WhatsApp, tipo de negócio e o que vende), o cadastro é analisado e, se você for selecionado, seu e-mail vira seu usuário: você recebe por e-mail uma senha temporária e um código de ativação para começar.</p></details>
-    <details><summary>Quanto custa?</summary>
-      <p>Para os selecionados, o acesso antecipado é <strong>gratuito por 12 meses</strong>, sem limite de pedidos. O Pro (R$ 14,90/mês) ainda não existe; quando existir, será só para serviços na nuvem. Ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis — nada se perde.</p></details>
-    <details><summary>Preciso de internet para usar?</summary>
-      <p>No dia a dia, não: depois de ativado, ele funciona 100% offline no seu celular. A internet só entra no cadastro e no recebimento do acesso por e-mail.</p></details>
-    <details><summary>Ele faz Pix ou paga boleto por mim?</summary>
-      <p>Ainda não transfere dinheiro: ele organiza suas contas a pagar e a receber, acompanha vencimentos e etapas, e você marca como pago ou recebido quando o dinheiro se move no seu banco. Cobrança Pix com baixa automática está planejada para o Pro.</p></details>
-    <details><summary>Ele emite nota fiscal?</summary>
-      <p>Ainda não. Está no roteiro do Pro, depois dos primeiros pagantes, porque nota exige provedor pago e suporte dedicado.</p></details>
-    <details><summary>Conecta no Mercado Livre/Shopee automaticamente?</summary>
-      <p>Ainda não. Hoje dá pra lançar e importar pedidos manualmente e tratar tudo no app. A conexão automática, Mercado Livre primeiro, é item do Pro.</p></details>
-    <details><summary>Funciona no iPhone?</summary>
-      <p>Ainda não — hoje é Android. Uma versão web instalável está no roteiro, sem promessa de data.</p></details>
-    <details><summary>E se eu trocar de celular?</summary>
-      <p>Exporte o backup no aparelho antigo e importe no novo. Leva catálogo, clientes, lançamentos e ajustes.</p></details>
-    <details><summary>Quem faz o Erpocket?</summary>
-      <p>Um desenvolvedor brasileiro, estudante e aprendiz, que construiu a ferramenta que ele mesmo precisava: simples, barata e falando a língua de quem vende. O código é aberto e o desenvolvimento é público no GitHub.</p></details>
-  </section>
+  <!-- FAQ -->
+  <section id="faq"><div class="wrap">
+    <span class="eyebrow"><i></i>Dúvidas frequentes</span>
+    <h2>Perguntou, respondeu</h2>
+    <div class="faq">
+      <details><summary>Como consigo o app?</summary>
+        <p>Não há download aberto nesta fase. Você se cadastra no formulário de <a href="#acesso">acesso antecipado</a>, o cadastro é analisado e, se você for selecionado, seu e-mail vira seu usuário: você recebe uma senha temporária, troca por uma sua no primeiro acesso e começa a usar — grátis por 12 meses.</p></details>
+      <details><summary>Quanto custa?</summary>
+        <p>Para os selecionados, o Acesso Antecipado é <strong>gratuito por 12 meses</strong>, sem limite de pedidos. O Pro (R$ 14,90/mês ou R$ 149/ano) está em preparação e será só para serviços na nuvem; quem testou no antecipado terá 50% de desconto no primeiro ano.</p></details>
+      <details><summary>O que acontece quando os 12 meses acabam?</summary>
+        <p>Você <strong>não perde nada</strong>: continua abrindo o app, consultando todos os dados e exportando o backup. Só as funções de criar e lançar travam até você renovar (Pro ou nova liberação). A contagem dos dias restantes fica visível nas Configurações, com avisos antes de vencer.</p></details>
+      <details><summary>Preciso de internet para usar?</summary>
+        <p>No dia a dia, não: vendas, estoque e financeiro funcionam offline no celular. A internet entra no login e na validação do seu plano.</p></details>
+      <details><summary>Ele recebe Pix e paga boleto por mim?</summary>
+        <p>Ele gera a cobrança Pix (QR Code e copia e cola com o valor), direciona o pagamento de fornecedor pro app do seu banco e registra tudo. O dinheiro se move direto entre as contas, sem taxa do Erpocket; a confirmação é um toque seu. Baixa automática e boleto registrado chegam com o Pro.</p></details>
+      <details><summary>Ele emite nota fiscal?</summary>
+        <p>Ainda não. Está no roteiro do Pro, depois dos primeiros pagantes, porque nota exige provedor pago e suporte dedicado.</p></details>
+      <details><summary>Conecta no Mercado Livre/Shopee automaticamente?</summary>
+        <p>Ainda não. Hoje dá pra lançar e importar pedidos manualmente e tratar tudo no app. A conexão automática, Mercado Livre primeiro, é item do Pro.</p></details>
+      <details><summary>Funciona no iPhone?</summary>
+        <p>Ainda não — hoje é Android. Uma versão web instalável está no roteiro, sem promessa de data.</p></details>
+      <details><summary>E se eu trocar de celular?</summary>
+        <p>Exporte o backup no aparelho antigo e importe no novo: catálogo, clientes, lançamentos e ajustes vão junto.</p></details>
+      <details><summary>Quem faz o Erpocket?</summary>
+        <p>Um desenvolvedor brasileiro, estudante e aprendiz, que construiu a ferramenta que ele mesmo precisava: simples, barata e falando a língua de quem vende. O código é aberto e o desenvolvimento é público no GitHub.</p></details>
+    </div>
+  </div></section>
 
-  <section id="acesso">
+  <!-- ACESSO -->
+  <section id="acesso" style="padding-top:10px"><div class="wrap">
     <div class="acesso-box">
-      <h2>Pedir acesso antecipado</h2>
-      <p>As vagas são selecionadas: conte quem você é e o que vende. Se o seu perfil for validado, seu e-mail vira seu usuário e você recebe uma senha temporária e um código de ativação — acesso gratuito por 12 meses, com seus dados sempre consultáveis e exportáveis ao fim do período.</p>
-      <form id="acessoForm">
-        <input id="bNome" type="text" placeholder="Seu nome" autocomplete="name" required>
-        <input id="bEmail" type="email" placeholder="E-mail de acesso (será seu usuário)" autocomplete="email" required>
-        <input id="bWhats" type="tel" placeholder="Seu WhatsApp (com DDD)" autocomplete="tel" required>
-        <select id="bTipo" required>
-          <option value="">Tipo de negócio</option>
-          <option>MEI</option>
-          <option>Autônomo(a) sem MEI</option>
-          <option>Microempresa</option>
-          <option>Outro</option>
-        </select>
-        <input id="bVende" type="text" placeholder="O que você vende?" required>
-        <button type="submit">Pedir acesso antecipado</button>
-      </form>
-      <p class="tiny">Ao enviar, seu aplicativo de e-mail abre com o cadastro pronto para devsugainicolasd@gmail.com — é só conferir e enviar. Nada fica salvo nesta página. Prefere falar antes? Chame no WhatsApp +55 11 97043-5556.</p>
+      <div class="acesso-grid">
+        <div>
+          <h2>Pedir acesso antecipado</h2>
+          <p>As vagas são selecionadas: conte quem você é e o que vende. Se o seu perfil for validado, seu e-mail vira seu usuário e você recebe o acesso.</p>
+          <ul>
+            <li>Grátis por 12 meses, com tudo liberado</li>
+            <li>Senha temporária, trocada por você no 1º acesso</li>
+            <li>Contagem do acesso visível nas Configurações</li>
+            <li>Ao fim, dados consultáveis e exportáveis</li>
+            <li>50% de desconto no Pro, quando ele existir</li>
+          </ul>
+        </div>
+        <div>
+          <form id="acessoForm">
+            <label for="bNome">Seu nome</label>
+            <input id="bNome" type="text" placeholder="Ex.: Ana Paula" autocomplete="name" required>
+            <label for="bEmail">E-mail de acesso (será seu usuário)</label>
+            <input id="bEmail" type="email" placeholder="voce@exemplo.com" autocomplete="email" required>
+            <label for="bWhats">Seu WhatsApp (com DDD)</label>
+            <input id="bWhats" type="tel" placeholder="(11) 99999-9999" autocomplete="tel" required>
+            <label for="bTipo">Tipo de negócio</label>
+            <select id="bTipo" required>
+              <option value="">Selecione…</option>
+              <option>MEI</option>
+              <option>Autônomo(a) sem MEI</option>
+              <option>Microempresa</option>
+              <option>Outro</option>
+            </select>
+            <label for="bVende">O que você vende?</label>
+            <input id="bVende" type="text" placeholder="Ex.: roupas pelo Instagram" required>
+            <button type="submit">Pedir acesso antecipado</button>
+          </form>
+          <p class="tiny">Ao enviar, seu aplicativo de e-mail abre com o cadastro pronto para devsugainicolasd@gmail.com — é só conferir e enviar. Nada fica salvo nesta página.</p>
+        </div>
+      </div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="contato">
-    <h2>Falar comigo</h2>
-    <p class="lead">Sou o Nicolas, quem faz o Erpocket. Quer pedir acesso antecipado, travou em alguma tela ou tem uma ideia? Fala direto comigo — sem robô e sem fila de suporte.</p>
-    <div class="cta-row" style="margin-top:22px">
-      <a class="btn" id="btnWhats" href="https://wa.me/5511970435556?text=Ol%C3%A1%2C%20Nicolas!%20Quero%20pedir%20acesso%20antecipado%20ao%20Erpocket." target="_blank" rel="noopener">💬 Chamar no WhatsApp</a>
-      <a class="btn ghost" href="mailto:devsugainicolasd@gmail.com?subject=Acesso%20antecipado%20Erpocket%20%E2%80%94%20cadastro">✉️ devsugainicolasd@gmail.com</a>
+  <!-- CONTATO -->
+  <section id="contato" style="padding-top:10px"><div class="wrap">
+    <div class="contact-card">
+      <div class="who">
+        <div class="face" aria-hidden="true">N</div>
+        <div>
+          <h2 style="font-size:1.45rem;margin-bottom:4px">Falar comigo</h2>
+          <p class="note">Sou o Nicolas, quem faz o Erpocket. Quer pedir acesso, travou numa tela ou tem uma ideia? Fala direto comigo — sem robô e sem fila de suporte.</p>
+        </div>
+      </div>
+      <div class="cta-row">
+        <a class="btn" href="https://wa.me/5511970435556?text=Ol%C3%A1%2C%20Nicolas!%20Quero%20pedir%20acesso%20antecipado%20ao%20Erpocket." target="_blank" rel="noopener">WhatsApp · +55 11 97043-5556</a>
+        <a class="btn ghost" href="mailto:devsugainicolasd@gmail.com?subject=Acesso%20antecipado%20Erpocket%20%E2%80%94%20cadastro">devsugainicolasd@gmail.com</a>
+      </div>
     </div>
-  </section>
+  </div></section>
 
 </main>
 
 <footer><div class="wrap">
-  <p style="margin-bottom:14px">
-    <a class="btn small" id="btnWhatsFooter" href="https://wa.me/5511970435556?text=Ol%C3%A1%2C%20Nicolas!%20Quero%20pedir%20acesso%20antecipado%20ao%20Erpocket." target="_blank" rel="noopener">💬 WhatsApp</a>
-    <a class="btn small ghost" href="mailto:devsugainicolasd@gmail.com?subject=Acesso%20antecipado%20Erpocket%20%E2%80%94%20cadastro">✉️ E-mail</a>
-  </p>
-  <p><strong>Erpocket</strong> © 2026 Nicolas Sugai · Código aberto (MIT) no
-  <a href="https://github.com/NicolasSugai/erpocket">GitHub</a> ·
-  <a href="#acesso">Pedir acesso antecipado</a> ·
-  <a href="https://github.com/NicolasSugai/erpocket/issues">Reportar problema ou pedir recurso</a></p>
-  <p style="margin-top:8px">O Erpocket não substitui contador nem garante suas obrigações fiscais.</p>
+  <div class="foot">
+    <p><strong>Erpocket</strong> © 2026 Nicolas Sugai · Código aberto (MIT) no <a href="https://github.com/NicolasSugai/erpocket">GitHub</a></p>
+    <p>
+      <a href="#acesso">Pedir acesso antecipado</a> ·
+      <a href="#planos">Planos</a> ·
+      <a href="https://wa.me/5511970435556" target="_blank" rel="noopener">WhatsApp</a> ·
+      <a href="mailto:devsugainicolasd@gmail.com">E-mail</a> ·
+      <a href="https://github.com/NicolasSugai/erpocket/issues">Reportar problema</a>
+    </p>
+  </div>
+  <p style="margin-top:16px">Telas de exemplo com dados fictícios. O Erpocket não substitui contador nem garante suas obrigações fiscais.</p>
 </div></footer>
 
 <script>
-/* ===== CONTATO =====
-   Nicolas: cole seu número de WhatsApp aqui, só dígitos com DDI+DDD.
-   Exemplo: const WHATSAPP = "5511987654321";
-   Enquanto estiver vazio, os botões de WhatsApp levam ao cadastro de acesso antecipado. */
-const WHATSAPP = "5511970435556";
-(function(){
-  if(WHATSAPP){
-    var link='https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent('Olá, Nicolas! Quero pedir acesso antecipado ao Erpocket.');
-    ['btnWhats','btnWhatsFooter'].forEach(function(id){
-      var el=document.getElementById(id);
-      if(el){el.href=link;el.target='_blank';el.rel='noopener';}
-    });
-  }
-})();
-
 (function(){
   var fmt=function(v){return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});};
   function calc(){
