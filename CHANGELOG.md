@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1] - 2026-12-15
+
+- **Correção do aviso de atualização persistente**: a versão
+  instalada agora vem do pacote (versionName do manifesto), não de
+  constante manual — na v0.10 a constante ficou "0.9" e o aviso de
+  atualização nunca sumia. A tela "Sobre" e a verificação de
+  atualização usam a mesma fonte
+
 ## [0.10.0] - 2026-12-15
 
 No app (código publicado; release/APK sai após teste no aparelho):

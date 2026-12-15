@@ -43,7 +43,7 @@ import java.util.Locale;
 public class Backup {
 
     public static final int FORMATO = 6;
-    public static final String VERSAO_APP = "0.9";
+    public static final String VERSAO_APP = "0.10.1";
 
     public static class Dados {
         public String exportadoEm = "";

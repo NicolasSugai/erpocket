@@ -5372,7 +5372,7 @@ public class MainActivity extends Activity {
         boolean obrigatoria = prefs().getBoolean("update_obrigatoria", false);
         String mensagem = new Atualizacao(this).mensagemRemota();
         boolean temNova = !versao.isEmpty()
-                && Atualizacao.compararVersoes(versao, Backup.VERSAO_APP) > 0;
+                && Atualizacao.compararVersoes(versao, Atualizacao.versaoInstalada(this)) > 0;
         if (!temNova && !obrigatoria && mensagem.isEmpty()) return null;
         LinearLayout card = cardGentil();
         if (temNova || obrigatoria) {
@@ -5417,7 +5417,7 @@ public class MainActivity extends Activity {
                 if (info.temNova || info.obrigatoria) {
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Atualização v" + info.versaoAtual + " disponível")
-                            .setMessage("Você está na v" + Backup.VERSAO_APP
+                            .setMessage("Você está na v" + Atualizacao.versaoInstalada(MainActivity.this)
                                     + ". Baixar agora? Seus dados continuam "
                                     + "no aparelho; o Android pede sua "
                                     + "confirmação para instalar.")
@@ -5427,7 +5427,7 @@ public class MainActivity extends Activity {
                             .show();
                 } else {
                     aviso("Você já está na versão mais recente (v"
-                            + Backup.VERSAO_APP + ") ✓");
+                            + Atualizacao.versaoInstalada(MainActivity.this) + ") ✓");
                 }
                 if ("config".equals(telaAtual)) mostrar("config");
             }
@@ -5718,7 +5718,7 @@ public class MainActivity extends Activity {
         content.addView(espaco(8));
         content.addView(texto("Sobre", 17, true, ON_SURFACE));
         LinearLayout sobre = card(SURFACE, 18);
-        sobre.addView(texto("Erpocket v" + Backup.VERSAO_APP, 15, true, ON_SURFACE));
+        sobre.addView(texto("Erpocket v" + Atualizacao.versaoInstalada(this), 15, true, ON_SURFACE));
         sobre.addView(texto("O ERP de bolso do autônomo. O app trabalha "
                 + "offline e seus dados ficam no aparelho; com a sincronização "
                 + "ligada, eles também ficam guardados na sua conta na nuvem.",

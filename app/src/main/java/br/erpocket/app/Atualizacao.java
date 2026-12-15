@@ -66,7 +66,21 @@ public class Atualizacao {
         this.prefs = ctx.getSharedPreferences("erpocket", Context.MODE_PRIVATE);
     }
 
-    public String versaoInstalada() { return Backup.VERSAO_APP; }
+    public String versaoInstalada() { return versaoInstalada(ctx); }
+
+    /**
+     * Versão real do pacote instalado (versionName do manifesto).
+     * Nunca usar constante manual aqui: na v0.10 a constante ficou
+     * "0.9" e o aviso de atualização nunca sumia (bug 15/12/2026).
+     */
+    public static String versaoInstalada(Context ctx) {
+        try {
+            String v = ctx.getPackageManager()
+                    .getPackageInfo(ctx.getPackageName(), 0).versionName;
+            if (v != null && !v.isEmpty()) return v;
+        } catch (Exception ignored) { }
+        return Backup.VERSAO_APP;
+    }
 
     /** Flag remota com padrão ligado (sem config = comportamento atual). */
     public boolean recurso(String nome) {
