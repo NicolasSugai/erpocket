@@ -173,8 +173,15 @@ public class Sync {
         try {
             SQLiteDatabase s = db.getReadableDatabase();
             for (String t : Db.TABELAS_SYNC) {
+                String filtro = "";
+                try {
+                    Cursor col = s.rawQuery("PRAGMA table_info(" + t + ")", null);
+                    while (col.moveToNext())
+                        if ("exemplo".equals(col.getString(1))) filtro = " AND exemplo=0";
+                    col.close();
+                } catch (Exception ignored) { }
                 Cursor c = s.rawQuery("SELECT COUNT(*) FROM " + t
-                        + " WHERE sync_dirty=1", null);
+                        + " WHERE sync_dirty=1" + filtro, null);
                 if (c.moveToFirst()) n += c.getInt(0);
                 c.close();
             }
@@ -502,6 +509,18 @@ public class Sync {
         return id;
     }
 
+    private boolean paiExemplo(String tabela, long id) {
+        if (id <= 0) return false;
+        try {
+            Cursor c = db.getReadableDatabase().rawQuery(
+                    "SELECT exemplo FROM " + tabela + " WHERE id=?",
+                    new String[]{String.valueOf(id)});
+            boolean ex = c.moveToFirst() && c.getInt(0) == 1;
+            c.close();
+            return ex;
+        } catch (Exception e) { return false; }
+    }
+
     private String uuidPorIdLocal(String tabela, long id) {
         if (id <= 0) return null;
         Cursor c = db.getReadableDatabase().rawQuery(
@@ -590,7 +609,10 @@ public class Sync {
             if (idx < 0) continue;
             String pai = spec.fks.get(col);
             if (pai != null) {
-                String fuuid = uuidPorIdLocal(pai, c.getLong(idx));
+                // pai de exemplo nunca sobe: vínculo vira null na nuvem
+                // (senão a FK do servidor rejeita o lote inteiro)
+                String fuuid = paiExemplo(pai, c.getLong(idx))
+                        ? null : uuidPorIdLocal(pai, c.getLong(idx));
                 o.put(col, fuuid == null ? JSONObject.NULL : fuuid);
             } else if ("itens".equals(col)) {
                 String itens = c.isNull(idx) ? "" : c.getString(idx);
@@ -727,7 +749,8 @@ public class Sync {
             JSONObject remoto = arr.getJSONObject(0);
             long remotoMs = Conta.parseIso(remoto.optString("updated_at", ""));
             long ultimo = ultimoSync();
-            if (!localMudou && remotoMs > ultimo) {
+            if ((hashSync.isEmpty() || !localMudou) && remotoMs > 0
+                    && (hashSync.isEmpty() || remotoMs > ultimo)) {
                 aplicarConfigRemota(remoto);
                 prefs.edit().putString("sync_config_hash",
                         String.valueOf(configLocalJson().toString().hashCode()))
