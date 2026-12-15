@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Erpocket — ERP simples e grátis para autônomos e MEI | Quanto sobrou pra você este mês?</title>
-<meta name="description" content="Erpocket é um ERP de bolso grátis e offline para autônomos e MEI: saiba quanto sobrou pra você no mês, controle vendas, estoque, clientes, fiado e contas a pagar e receber — sem contabilês e sem limite de pedidos. Baixe grátis para Android.">
+<meta name="description" content="Erpocket é um ERP de bolso offline para autônomos e MEI: saiba quanto sobrou pra você no mês, controle vendas, estoque, clientes, fiado e contas a pagar e receber — sem contabilês. Acesso antecipado gratuito para selecionados, por 12 meses: peça seu cadastro.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Nicolas Sugai">
 <!-- Google Search Console: cole aqui a meta tag de verificação que o Search Console gerar
@@ -13,25 +13,24 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Erpocket">
 <meta property="og:title" content="Erpocket — ERP simples e grátis para autônomos e MEI">
-<meta property="og:description" content="ERP de bolso grátis e offline para autônomos e MEI. Vendas, estoque, clientes, fiado e contas — em linguagem simples, direto no celular.">
+<meta property="og:description" content="ERP de bolso offline para autônomos e MEI. Vendas, estoque, clientes, fiado e contas — em linguagem simples. Acesso antecipado gratuito para selecionados: peça seu cadastro.">
 <meta property="og:url" content="https://nicolassugai.github.io/erpocket/">
 <meta property="og:locale" content="pt_BR">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Erpocket — ERP simples e grátis para autônomos e MEI">
-<meta name="twitter:description" content="Quanto sobrou pra você este mês? App Android grátis e offline para autônomos e MEI: vendas, estoque, clientes, fiado e contas, sem contabilês.">
+<meta name="twitter:description" content="Quanto sobrou pra você este mês? App Android offline para autônomos e MEI: vendas, estoque, clientes, fiado e contas, sem contabilês. Acesso antecipado para selecionados.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Erpocket",
   "alternateName": "ERPOCKET",
-  "description": "ERP de bolso grátis e offline para autônomos e MEI: lucro do mês, vendas, estoque, clientes, fiado e contas a pagar e receber, em linguagem simples e sem limite de pedidos.",
+  "description": "ERP de bolso offline para autônomos e MEI: lucro do mês, vendas, estoque, clientes, fiado e contas a pagar e receber, em linguagem simples. Acesso antecipado gratuito para selecionados, por 12 meses, mediante cadastro e análise — sem download aberto.",
   "url": "https://nicolassugai.github.io/erpocket/",
-  "downloadUrl": "https://github.com/NicolasSugai/erpocket/releases/download/v0.6.0/erpocket-v0.6.apk",
   "operatingSystem": "Android",
   "applicationCategory": "BusinessApplication",
   "inLanguage": "pt-BR",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL", "availability": "https://schema.org/LimitedAvailability", "description": "Acesso antecipado gratuito por 12 meses para usuários selecionados, mediante cadastro e análise." },
   "author": { "@type": "Person", "name": "Nicolas Sugai", "url": "https://github.com/NicolasSugai" }
 }
 </script>
@@ -121,15 +120,15 @@ tr.me td{font-weight:700;background:#F2FAF6}
 details{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:12px}
 summary{font-weight:700;cursor:pointer}
 details p{color:var(--muted);margin-top:10px}
-/* formulário beta */
-.beta{background:var(--primary);color:#fff;border-radius:28px;padding:34px 26px;margin:20px 0 8px}
-.beta h2{color:#fff}
-.beta p{color:#DFF3EC;max-width:36rem}
-.beta form{display:grid;gap:12px;margin-top:22px;max-width:480px}
-.beta input,.beta select{width:100%;padding:14px 16px;border:none;border-radius:12px;font-size:1rem;background:#fff;color:var(--ink)}
-.beta button{background:var(--orange);color:#331200;font-weight:800;border:none;cursor:pointer;
+/* formulário de acesso antecipado */
+.acesso-box{background:var(--primary);color:#fff;border-radius:28px;padding:34px 26px;margin:20px 0 8px}
+.acesso-box h2{color:#fff}
+.acesso-box p{color:#DFF3EC;max-width:36rem}
+.acesso-box form{display:grid;gap:12px;margin-top:22px;max-width:480px}
+.acesso-box input,.acesso-box select{width:100%;padding:14px 16px;border:none;border-radius:12px;font-size:1rem;background:#fff;color:var(--ink)}
+.acesso-box button{background:var(--orange);color:#331200;font-weight:800;border:none;cursor:pointer;
   padding:15px 26px;border-radius:999px;font-size:1.02rem}
-.beta .tiny{font-size:.86rem;color:#BFE6DA;margin-top:12px}
+.acesso-box .tiny{font-size:.86rem;color:#BFE6DA;margin-top:12px}
 footer{padding:36px 0 48px;color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);margin-top:20px}
 footer a{color:var(--primary);font-weight:600;text-decoration:none}
 </style>
@@ -143,21 +142,21 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
     <a href="#funcoes">Funções</a>
     <a href="#preco">Preço</a>
     <a href="#faq">Dúvidas</a>
-    <a class="keep" href="#baixar">Baixar grátis</a>
+    <a class="keep" href="#acesso">Pedir acesso antecipado</a>
   </nav>
 </div></header>
 
 <main class="wrap">
 
   <section class="hero">
-    <span class="chip">Erpocket · Grátis · Offline · Sem cadastro · Sem limite de pedidos</span>
+    <span class="chip">Acesso antecipado — vagas selecionadas · Grátis para selecionados · Offline</span>
     <h1>Erpocket: quanto <span class="hl">sobrou pra você</span> este mês?</h1>
     <p class="sub">Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não sabe se lucrou ou só girou dinheiro, o Erpocket mostra a resposta na tela inicial — em linguagem simples, sem contabilês, direto no seu celular.</p>
-    <div class="cta-row" id="baixar">
-      <a class="btn" href="https://github.com/NicolasSugai/erpocket/releases/download/v0.6.0/erpocket-v0.6.apk">⬇ Baixar grátis para Android</a>
-      <a class="btn ghost" href="#beta">Quero testar no beta</a>
+    <div class="cta-row" id="pedir-acesso">
+      <a class="btn" href="#acesso">Pedir acesso antecipado</a>
+      <a class="btn ghost" href="#como-funciona">Como funciona</a>
     </div>
-    <p class="note">Versão 0.6.0 · arquivo APK direto do GitHub. Se o Android perguntar, permita “instalar apps desconhecidos” — é o aviso normal para apps fora da Play Store (a publicação lá está no caminho).</p>
+    <p class="note"><strong>Não há download aberto:</strong> o Erpocket está em acesso antecipado, restrito a um grupo selecionado de autônomos e MEIs. Cadastre-se abaixo — se o seu perfil for validado, você recebe o acesso por e-mail, gratuito por 12 meses.</p>
 
     <div class="hero-card" aria-label="Exemplo da tela inicial do Erpocket">
       <div class="lbl">Seu lucro livre</div>
@@ -167,6 +166,18 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
       <div class="faltam">Faltam R$ 1.140,00 para bater sua meta com folga.</div>
     </div>
     <p class="note">Tela de exemplo, com dados fictícios.</p>
+  </section>
+
+  <section id="como-funciona">
+    <h2>Acesso antecipado — vagas selecionadas</h2>
+    <p class="lead">Nesta fase, o Erpocket é liberado só para quem se cadastra e é selecionado. Assim, cada usuário novo entra acompanhado, e o feedback de quem vende de verdade decide o que vem depois.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">1️⃣</div><h3>Você se cadastra</h3><p>Preencha o formulário abaixo com nome, e-mail de acesso, WhatsApp, tipo de negócio e o que você vende. O cadastro chega por e-mail para o Nicolas.</p></div>
+      <div class="card"><div class="ico">2️⃣</div><h3>Análise e seleção</h3><p>Cada cadastro é analisado pessoalmente. As vagas são limitadas nesta fase — se o seu perfil combinar com o momento do app, você é selecionado.</p></div>
+      <div class="card"><div class="ico">3️⃣</div><h3>Você recebe o acesso</h3><p>Seu e-mail vira seu usuário e você recebe, por e-mail, uma senha temporária e um código de ativação para começar a usar.</p></div>
+    </div>
+    <p class="note" style="margin-top:18px">O acesso antecipado é <strong>gratuito por 12 meses</strong> para os selecionados. E pode ficar tranquilo quanto aos seus dados: <strong>ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis</strong> — nada se perde.</p>
+    <p style="margin-top:18px"><a class="btn small" href="#acesso">Pedir acesso antecipado</a></p>
   </section>
 
   <section class="pain">
@@ -181,7 +192,7 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
 
   <section id="funcoes">
     <h2>O que o Erpocket faz hoje</h2>
-    <p class="lead">Tudo abaixo já funciona na versão gratuita, 100% offline no seu celular.</p>
+    <p class="lead">Tudo abaixo já funciona para quem está no acesso antecipado, 100% offline no celular.</p>
     <div class="grid">
       <div class="card"><div class="ico">💚</div><h3>“Sobrou pra mim este mês”</h3><p>Lucro livre com meta do mês, faturamento, custos, a receber e margem média — hoje, 7 dias ou o mês.</p></div>
       <div class="card"><div class="ico">⚡</div><h3>Lançamento rápido</h3><p>Venda, serviço ou despesa numa tela só, com sugestão de preço por margem e formas de pagamento.</p></div>
@@ -215,12 +226,12 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
 
   <section id="preco">
     <h2>Preço simples, sem pegadinha</h2>
-    <p class="lead">O que roda só no seu celular é grátis para sempre. O Pro, quando existir, paga só o que tem custo pra manter: nuvem, integrações e nota.</p>
+    <p class="lead">Para os selecionados, o acesso antecipado é gratuito por 12 meses. O Pro, quando existir, paga só o que tem custo pra manter: nuvem, integrações e nota.</p>
     <div class="plans">
       <div class="plan">
-        <span class="chip">Hoje</span>
+        <span class="chip">Acesso antecipado</span>
         <div class="price">Grátis</div>
-        <p>Para sempre, sem limite de pedidos.</p>
+        <p>Para selecionados, por 12 meses, sem limite de pedidos.</p>
         <ul>
           <li>App completo offline no celular</li>
           <li>Vendas, estoque, clientes e financeiro</li>
@@ -228,7 +239,7 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
           <li>Backup manual em arquivo</li>
           <li class="no">Nuvem e sincronização</li>
         </ul>
-        <p style="margin-top:18px"><a class="btn small" href="https://github.com/NicolasSugai/erpocket/releases/download/v0.6.0/erpocket-v0.6.apk">Baixar agora</a></p>
+        <p style="margin-top:18px"><a class="btn small" href="#acesso">Pedir acesso antecipado</a></p>
       </div>
       <div class="plan pro">
         <span class="chip">Em breve</span>
@@ -241,13 +252,13 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
           <li>Cobrança Pix com baixa automática</li>
           <li>Nota fiscal, depois dos primeiros pagantes</li>
         </ul>
-        <p style="margin-top:18px"><a class="btn small ghost" href="#beta">Entrar na lista de espera</a></p>
+        <p style="margin-top:18px"><a class="btn small ghost" href="#acesso">Pedir acesso antecipado</a></p>
       </div>
     </div>
 
     <table aria-label="Comparativo de preços">
       <tr><th>ERP</th><th class="r">Plano de entrada (nov–dez/2026)</th></tr>
-      <tr class="me"><td>Erpocket</td><td class="r">Grátis · Pro planejado: R$ 14,90/mês</td></tr>
+      <tr class="me"><td>Erpocket</td><td class="r">Grátis para selecionados (acesso antecipado, 12 meses) · Pro planejado: R$ 14,90/mês</td></tr>
       <tr><td>Bling (Cobalto)</td><td class="r">~R$ 60/mês</td></tr>
       <tr><td>Olist/Tiny (Avance)</td><td class="r">~R$ 66/mês</td></tr>
       <tr><td>Conta Azul (MEI)</td><td class="r">~R$ 179,90/mês</td></tr>
@@ -258,18 +269,20 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
   <section>
     <h2>Seus dados ficam com você</h2>
     <div class="grid">
-      <div class="card"><div class="ico">📴</div><h3>100% offline hoje</h3><p>Sem conta e sem servidor. Vendas, clientes e financeiro ficam só no seu celular — funciona na feira, na rua e na entrega, sem internet.</p></div>
-      <div class="card"><div class="ico">🔒</div><h3>Ninguém vê seus dados</h3><p>Nem o desenvolvedor. Não há rastreamento nem envio de dados nesta versão, e o código é aberto pra qualquer um auditar.</p></div>
-      <div class="card"><div class="ico">💾</div><h3>Backup em arquivo</h3><p>Exporte em Configurações → Backup e guarde onde quiser. Trocou de celular? Importa e continua de onde parou.</p></div>
+      <div class="card"><div class="ico">📴</div><h3>100% offline no dia a dia</h3><p>Depois de ativado com seu código, vendas, clientes e financeiro ficam só no seu celular — funciona na feira, na rua e na entrega, sem internet.</p></div>
+      <div class="card"><div class="ico">🔒</div><h3>Ninguém vê seus dados</h3><p>Nem o desenvolvedor. Não há rastreamento nem envio dos seus dados de uso, e o código é aberto pra qualquer um auditar.</p></div>
+      <div class="card"><div class="ico">💾</div><h3>Seus dados não se perdem</h3><p>Exporte o backup em Configurações → Backup e guarde onde quiser. Trocou de celular? Importa e continua. E ao fim dos 12 meses de acesso antecipado, seus dados continuam consultáveis e exportáveis.</p></div>
     </div>
   </section>
 
   <section id="faq">
     <h2>Dúvidas frequentes</h2>
-    <details><summary>É grátis mesmo? Qual é a pegadinha?</summary>
-      <p>O app atual é grátis, sem limite de pedidos e sem cadastro. O Pro (R$ 14,90/mês) ainda não existe; quando existir, será só para serviços na nuvem. Quem usa só no celular continua grátis.</p></details>
-    <details><summary>Preciso de internet ou de conta?</summary>
-      <p>Não. Hoje ele funciona 100% offline, sem login.</p></details>
+    <details><summary>Como consigo o app?</summary>
+      <p>Não há download aberto nesta fase. Você se cadastra no formulário de <a href="#acesso">acesso antecipado</a> (nome, e-mail de acesso, WhatsApp, tipo de negócio e o que vende), o cadastro é analisado e, se você for selecionado, seu e-mail vira seu usuário: você recebe por e-mail uma senha temporária e um código de ativação para começar.</p></details>
+    <details><summary>Quanto custa?</summary>
+      <p>Para os selecionados, o acesso antecipado é <strong>gratuito por 12 meses</strong>, sem limite de pedidos. O Pro (R$ 14,90/mês) ainda não existe; quando existir, será só para serviços na nuvem. Ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis — nada se perde.</p></details>
+    <details><summary>Preciso de internet para usar?</summary>
+      <p>No dia a dia, não: depois de ativado, ele funciona 100% offline no seu celular. A internet só entra no cadastro e no recebimento do acesso por e-mail.</p></details>
     <details><summary>Ele faz Pix ou paga boleto por mim?</summary>
       <p>Ainda não transfere dinheiro: ele organiza suas contas a pagar e a receber, acompanha vencimentos e etapas, e você marca como pago ou recebido quando o dinheiro se move no seu banco. Cobrança Pix com baixa automática está planejada para o Pro.</p></details>
     <details><summary>Ele emite nota fiscal?</summary>
@@ -284,33 +297,34 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
       <p>Um desenvolvedor brasileiro, estudante e aprendiz, que construiu a ferramenta que ele mesmo precisava: simples, barata e falando a língua de quem vende. O código é aberto e o desenvolvimento é público no GitHub.</p></details>
   </section>
 
-  <section id="beta">
-    <div class="beta">
-      <h2>Beta gratuito para selecionados</h2>
-      <p>Estamos liberando o Erpocket para um grupo pequeno de autônomos e MEIs testarem de verdade e dizerem onde trava. Quem entra no beta usa grátis, ajuda a decidir o que vem depois e tem condição especial quando o Pro existir. Amigos da lista nunca pagam pelo que já usam.</p>
-      <form id="betaForm">
+  <section id="acesso">
+    <div class="acesso-box">
+      <h2>Pedir acesso antecipado</h2>
+      <p>As vagas são selecionadas: conte quem você é e o que vende. Se o seu perfil for validado, seu e-mail vira seu usuário e você recebe uma senha temporária e um código de ativação — acesso gratuito por 12 meses, com seus dados sempre consultáveis e exportáveis ao fim do período.</p>
+      <form id="acessoForm">
         <input id="bNome" type="text" placeholder="Seu nome" autocomplete="name" required>
-        <input id="bContato" type="text" placeholder="WhatsApp ou e-mail" autocomplete="email" required>
-        <select id="bNegocio" required>
-          <option value="">O que você vende?</option>
-          <option>Produtos pelo WhatsApp/Instagram</option>
-          <option>Produtos em marketplace (Mercado Livre, Shopee…)</option>
-          <option>Serviços</option>
-          <option>Produtos e serviços</option>
+        <input id="bEmail" type="email" placeholder="E-mail de acesso (será seu usuário)" autocomplete="email" required>
+        <input id="bWhats" type="tel" placeholder="Seu WhatsApp (com DDD)" autocomplete="tel" required>
+        <select id="bTipo" required>
+          <option value="">Tipo de negócio</option>
+          <option>MEI</option>
+          <option>Autônomo(a) sem MEI</option>
+          <option>Microempresa</option>
           <option>Outro</option>
         </select>
-        <button type="submit">Quero entrar no beta</button>
+        <input id="bVende" type="text" placeholder="O que você vende?" required>
+        <button type="submit">Pedir acesso antecipado</button>
       </form>
-      <p class="tiny">Ao enviar, seu aplicativo de e-mail abre com a mensagem pronta para devsugainicolasd@gmail.com — nada fica salvo nesta página. Você também pode baixar o app agora e testar por conta própria.</p>
+      <p class="tiny">Ao enviar, seu aplicativo de e-mail abre com o cadastro pronto para devsugainicolasd@gmail.com — é só conferir e enviar. Nada fica salvo nesta página. Prefere falar antes? Chame no WhatsApp +55 11 97043-5556.</p>
     </div>
   </section>
 
   <section id="contato">
     <h2>Falar comigo</h2>
-    <p class="lead">Sou o Nicolas, quem faz o Erpocket. Travou em alguma tela, quer testar no beta ou tem uma ideia? Fala direto comigo — sem robô e sem fila de suporte.</p>
+    <p class="lead">Sou o Nicolas, quem faz o Erpocket. Quer pedir acesso antecipado, travou em alguma tela ou tem uma ideia? Fala direto comigo — sem robô e sem fila de suporte.</p>
     <div class="cta-row" style="margin-top:22px">
-      <a class="btn" id="btnWhats" href="#beta">💬 Chamar no WhatsApp</a>
-      <a class="btn ghost" href="mailto:devsugainicolasd@gmail.com?subject=Erpocket%20%E2%80%94%20quero%20testar">✉️ devsugainicolasd@gmail.com</a>
+      <a class="btn" id="btnWhats" href="https://wa.me/5511970435556?text=Ol%C3%A1%2C%20Nicolas!%20Quero%20pedir%20acesso%20antecipado%20ao%20Erpocket." target="_blank" rel="noopener">💬 Chamar no WhatsApp</a>
+      <a class="btn ghost" href="mailto:devsugainicolasd@gmail.com?subject=Acesso%20antecipado%20Erpocket%20%E2%80%94%20cadastro">✉️ devsugainicolasd@gmail.com</a>
     </div>
   </section>
 
@@ -318,12 +332,12 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
 
 <footer><div class="wrap">
   <p style="margin-bottom:14px">
-    <a class="btn small" id="btnWhatsFooter" href="#beta">💬 WhatsApp</a>
-    <a class="btn small ghost" href="mailto:devsugainicolasd@gmail.com?subject=Erpocket%20%E2%80%94%20quero%20testar">✉️ E-mail</a>
+    <a class="btn small" id="btnWhatsFooter" href="https://wa.me/5511970435556?text=Ol%C3%A1%2C%20Nicolas!%20Quero%20pedir%20acesso%20antecipado%20ao%20Erpocket." target="_blank" rel="noopener">💬 WhatsApp</a>
+    <a class="btn small ghost" href="mailto:devsugainicolasd@gmail.com?subject=Acesso%20antecipado%20Erpocket%20%E2%80%94%20cadastro">✉️ E-mail</a>
   </p>
   <p><strong>Erpocket</strong> © 2026 Nicolas Sugai · Código aberto (MIT) no
   <a href="https://github.com/NicolasSugai/erpocket">GitHub</a> ·
-  <a href="https://github.com/NicolasSugai/erpocket/releases">Versões</a> ·
+  <a href="#acesso">Pedir acesso antecipado</a> ·
   <a href="https://github.com/NicolasSugai/erpocket/issues">Reportar problema ou pedir recurso</a></p>
   <p style="margin-top:8px">O Erpocket não substitui contador nem garante suas obrigações fiscais.</p>
 </div></footer>
@@ -332,11 +346,11 @@ footer a{color:var(--primary);font-weight:600;text-decoration:none}
 /* ===== CONTATO =====
    Nicolas: cole seu número de WhatsApp aqui, só dígitos com DDI+DDD.
    Exemplo: const WHATSAPP = "5511987654321";
-   Enquanto estiver vazio, os botões de WhatsApp levam ao cadastro beta. */
+   Enquanto estiver vazio, os botões de WhatsApp levam ao cadastro de acesso antecipado. */
 const WHATSAPP = "5511970435556";
 (function(){
   if(WHATSAPP){
-    var link='https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent('Olá, Nicolas! Quero testar o Erpocket.');
+    var link='https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent('Olá, Nicolas! Quero pedir acesso antecipado ao Erpocket.');
     ['btnWhats','btnWhatsFooter'].forEach(function(id){
       var el=document.getElementById(id);
       if(el){el.href=link;el.target='_blank';el.rel='noopener';}
@@ -359,13 +373,15 @@ const WHATSAPP = "5511970435556";
   ['custo','taxa','margem'].forEach(function(id){document.getElementById(id).addEventListener('input',calc);});
   calc();
 
-  document.getElementById('betaForm').addEventListener('submit',function(e){
+  document.getElementById('acessoForm').addEventListener('submit',function(e){
     e.preventDefault();
     var nome=document.getElementById('bNome').value.trim();
-    var contato=document.getElementById('bContato').value.trim();
-    var negocio=document.getElementById('bNegocio').value;
-    var assunto='Beta Erpocket — quero testar';
-    var corpo='Olá, Nicolas!\n\nQuero entrar no beta gratuito do Erpocket.\n\nNome: '+nome+'\nContato: '+contato+'\nO que eu vendo: '+negocio+'\n';
+    var email=document.getElementById('bEmail').value.trim();
+    var whats=document.getElementById('bWhats').value.trim();
+    var tipo=document.getElementById('bTipo').value;
+    var vende=document.getElementById('bVende').value.trim();
+    var assunto='Acesso antecipado Erpocket — cadastro';
+    var corpo='Olá, Nicolas!\n\nQuero pedir acesso antecipado ao Erpocket.\n\nNome: '+nome+'\nE-mail de acesso: '+email+'\nWhatsApp: '+whats+'\nTipo de negócio: '+tipo+'\nO que eu vendo: '+vende+'\n';
     window.location.href='mailto:devsugainicolasd@gmail.com?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(corpo);
   });
 })();
