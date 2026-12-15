@@ -14,6 +14,8 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 6 (v0.10): tudo do formato 5 + contratos recorrentes e o
+ * vínculo contrato/competência nos lançamentos gerados por eles.
  * Formato 5 (v0.7): tudo do formato 4 + pagamentos Pix/boleto, chave Pix
  * do fornecedor e a chave Pix do dono nas configurações (ATENÇÃO: a chave
  * Pix vai dentro do arquivo de backup — guarde o backup com cuidado).
@@ -24,7 +26,8 @@ import java.util.Locale;
  * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
  * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
  * por arquivo; acima disso vai só o nome, e o resumo avisa).
- * A leitura aceita os formatos 1, 2, 3, 4 e 5.
+ * A leitura aceita os formatos 1 a 6 (backup antigo, sem contratos,
+ * importa normal — a lista de contratos vem vazia).
  *
  * Formato 1 (v0.3):
  * {
@@ -39,7 +42,7 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 5;
+    public static final int FORMATO = 6;
     public static final String VERSAO_APP = "0.9";
 
     public static class Dados {
@@ -56,6 +59,7 @@ public class Backup {
         public final List<Db.Resgate> resgates = new ArrayList<>();
         public final List<Db.PedidoMarket> pedidosMarket = new ArrayList<>();
         public final List<Db.Pagamento> pagamentos = new ArrayList<>();
+        public final List<Db.Contrato> contratos = new ArrayList<>();
         /** nome do arquivo -> conteúdo base64 (anexos de nota fiscal). */
         public final java.util.Map<String, String> anexos = new java.util.HashMap<>();
         public int anexosSemConteudo = 0;
@@ -77,6 +81,8 @@ public class Backup {
                 s.append("\n• ").append(pedidosMarket.size()).append(" pedidos de marketplace");
             if (!pagamentos.isEmpty())
                 s.append("\n• ").append(pagamentos.size()).append(" cobrança(s)/pagamento(s) Pix/boleto");
+            if (!contratos.isEmpty())
+                s.append("\n• ").append(contratos.size()).append(" contrato(s) recorrente(s)");
             if (!anexos.isEmpty())
                 s.append("\n• ").append(anexos.size()).append(" nota(s) fiscal(is) anexada(s)");
             if (anexosSemConteudo > 0)
@@ -98,7 +104,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 7);
+        raiz.put("schema", 8);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -118,8 +124,13 @@ public class Backup {
         config.put("pix_nome", prefs.getString("pix_nome", ""));
         config.put("pix_cidade", prefs.getString("pix_cidade", ""));
         for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
-                "aviso_pedidos", "aviso_liberacao"})
+                "aviso_pedidos", "aviso_liberacao", "aviso_contratos"})
             config.put(k, prefs.getBoolean(k, true));
+        // perfil do negócio (v0.10): porte + atividades + MEI
+        config.put("porte_negocio", prefs.getString("porte_negocio", ""));
+        config.put("atividades_negocio", prefs.getString("atividades_negocio", ""));
+        config.put("limite_mei", (double) prefs.getFloat("limite_mei", 81000f));
+        config.put("das_mensal", (double) prefs.getFloat("das_mensal", 0f));
         raiz.put("config", config);
 
         JSONArray produtos = new JSONArray();
@@ -129,6 +140,7 @@ public class Backup {
             o.put("custo", p.custo); o.put("preco", p.preco);
             o.put("estoque", p.estoque); o.put("tipo", nulo(p.tipo));
             o.put("arquivado", p.arquivado);
+            o.put("estoque_minimo", p.estoqueMinimo);
             o.put("exemplo", p.exemplo);
             produtos.put(o);
         }
@@ -159,6 +171,9 @@ public class Backup {
             o.put("etapa", nulo(l.etapa));
             o.put("forma_pagamento", nulo(l.formaPagamento));
             o.put("anexo_nome", nulo(l.anexoNome));
+            o.put("contrato_id", l.contratoId);
+            o.put("data_baixa", nulo(l.dataBaixa));
+            o.put("competencia", nulo(l.competencia));
             if (pastaAnexos != null && l.anexoNome != null && !l.anexoNome.isEmpty()) {
                 java.io.File arq = new java.io.File(pastaAnexos, l.anexoNome);
                 if (arq.exists() && arq.length() <= 2 * 1024 * 1024) {
@@ -242,6 +257,25 @@ public class Backup {
         }
         raiz.put("pagamentos", pagamentos);
 
+        JSONArray contratos = new JSONArray();
+        for (Db.Contrato ct : db.contratos()) {
+            JSONObject o = new JSONObject();
+            o.put("id", ct.id); o.put("cliente_id", ct.clienteId);
+            o.put("produto_id", ct.produtoId); o.put("titulo", nulo(ct.titulo));
+            o.put("tipo", nulo(ct.tipo)); o.put("valor", ct.valor);
+            o.put("periodicidade", nulo(ct.periodicidade));
+            o.put("dia_vencimento", ct.diaVencimento);
+            o.put("data_inicio", nulo(ct.dataInicio));
+            o.put("data_fim", nulo(ct.dataFim));
+            o.put("reajuste_pct", ct.reajustePct);
+            o.put("status", nulo(ct.status));
+            o.put("observacoes", nulo(ct.observacoes));
+            o.put("gerar_a_partir_de", nulo(ct.gerarAPartirDe));
+            o.put("exemplo", ct.exemplo);
+            contratos.put(o);
+        }
+        raiz.put("contratos", contratos);
+
         return raiz.toString(2);
     }
 
@@ -289,8 +323,19 @@ public class Backup {
             if (config.has("pix_cidade"))
                 d.configExtra.put("pix_cidade", config.optString("pix_cidade", ""));
             for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
-                    "aviso_pedidos", "aviso_liberacao"})
+                    "aviso_pedidos", "aviso_liberacao", "aviso_contratos"})
                 d.configExtra.put(k, config.optBoolean(k, true));
+            // backup antigo (sem perfil) não apaga o perfil já configurado
+            if (config.has("porte_negocio"))
+                d.configExtra.put("porte_negocio",
+                        config.optString("porte_negocio", ""));
+            if (config.has("atividades_negocio"))
+                d.configExtra.put("atividades_negocio",
+                        config.optString("atividades_negocio", ""));
+            if (config.has("limite_mei"))
+                d.configExtra.put("limite_mei", config.optDouble("limite_mei", 81000));
+            if (config.has("das_mensal"))
+                d.configExtra.put("das_mensal", config.optDouble("das_mensal", 0));
         }
         try {
             JSONArray produtos = raiz.optJSONArray("produtos");
@@ -304,6 +349,7 @@ public class Backup {
                 String tipo = o.optString("tipo", "produto");
                 p.tipo = "servico".equals(tipo) ? "servico" : "produto";
                 p.arquivado = o.optBoolean("arquivado", false);
+                p.estoqueMinimo = Math.max(0, o.optInt("estoque_minimo", 5));
                 p.exemplo = o.optBoolean("exemplo", false);
                 d.produtos.add(p);
             }
@@ -340,6 +386,11 @@ public class Backup {
                 String etapa = o.optString("etapa", "");
                 l.etapa = etapa.isEmpty() ? (l.pago ? "concluido" : "solicitacao") : etapa;
                 l.formaPagamento = o.optString("forma_pagamento", "");
+                l.contratoId = o.optLong("contrato_id", 0);
+                String baixa = o.optString("data_baixa", "");
+                l.dataBaixa = baixa.isEmpty()
+                        ? (l.pago ? l.data : "") : dataValida(baixa);
+                l.competencia = o.optString("competencia", "");
                 l.anexoNome = o.optString("anexo_nome", "")
                         .replaceAll("[^A-Za-z0-9._-]", "_");
                 String b64 = o.optString("anexo_base64", "");
@@ -436,6 +487,35 @@ public class Backup {
                 pg.comprovanteNome = pg.comprovanteNome
                         .replaceAll("[^A-Za-z0-9._-]", "_");
                 d.pagamentos.add(pg);
+            }
+            JSONArray contratos = raiz.optJSONArray("contratos");
+            if (contratos != null) for (int i = 0; i < contratos.length(); i++) {
+                JSONObject o = contratos.getJSONObject(i);
+                Db.Contrato ct = new Db.Contrato();
+                ct.id = o.optLong("id", 0);
+                ct.clienteId = o.optLong("cliente_id", 0);
+                ct.produtoId = o.optLong("produto_id", 0);
+                ct.titulo = textoObrigatorio(o, "titulo");
+                String tipo = o.optString("tipo", "servico");
+                ct.tipo = "produto".equals(tipo) || "revenda".equals(tipo)
+                        ? tipo : "servico";
+                ct.valor = numero(o, "valor");
+                ct.periodicidade = "semanal".equals(o.optString("periodicidade"))
+                        ? "semanal" : "mensal";
+                ct.diaVencimento = Math.max(1, Math.min(31,
+                        o.optInt("dia_vencimento", 10)));
+                ct.dataInicio = dataValida(o.optString("data_inicio", ""));
+                String fim = o.optString("data_fim", "");
+                ct.dataFim = fim.isEmpty() ? "" : dataValida(fim);
+                ct.reajustePct = o.optDouble("reajuste_pct", 0);
+                String status = o.optString("status", "ativo");
+                ct.status = "pausado".equals(status) || "encerrado".equals(status)
+                        ? status : "ativo";
+                ct.observacoes = o.optString("observacoes", "");
+                String gerar = o.optString("gerar_a_partir_de", "");
+                ct.gerarAPartirDe = gerar.isEmpty() ? "" : dataValida(gerar);
+                ct.exemplo = o.optBoolean("exemplo", false);
+                d.contratos.add(ct);
             }
         } catch (IllegalArgumentException e) {
             throw e;

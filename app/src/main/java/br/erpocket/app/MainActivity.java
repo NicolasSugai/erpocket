@@ -59,7 +59,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Erpocket v0.8.1 — design "Warm Clarity" (Google Stitch).
+ * Erpocket — design "Warm Clarity" (Google Stitch).
+ * v0.10: contratos recorrentes (aba no Catálogo: Itens/Clientes/
+ * Contratos) com geração automática de cobranças, reajuste anual,
+ * preço especial de revendedor, inadimplência derivada e modelo de
+ * contrato simples em PDF/texto. Cobrança gerada é conta a receber
+ * comum: etapas e Pix pelo fluxo existente.
  * v0.8.1: correções da auditoria de dignidade — somente-leitura sem
  * furos, confirmação antes de dar baixa, chave Pix longa sem crash,
  * reuso de cobrança só com a mesma chave, baixa por cliente limitada
@@ -99,7 +104,7 @@ public class MainActivity extends Activity {
     private String filtroRetorno = "todos"; // todos | produto | servico
     private String filtroCatalogo = "todos";
     private String buscaCatalogo = "";
-    private String abaCatalogo = "itens"; // itens | clientes
+    private String abaCatalogo = "itens"; // itens | clientes | contratos
     private String buscaClientesCatalogo = "";
     private String clienteFichaOrigem = "clientes"; // de onde a ficha foi aberta
     private String filtroClientes = "todos"; // todos | aberto | emdia
@@ -115,6 +120,8 @@ public class MainActivity extends Activity {
     private boolean voltando = false;
     private long clienteFichaId = 0;
     private long contaDetalheId = 0;
+    private long contratoDetalheId = 0;
+    private String filtroContratos = "todos"; // todos|ativo|pausado|encerrado|inadimplente
     private long pedidoDetalheId = 0;
     private String abaContas = "pagar"; // pagar | receber
     private long lancClienteSel = 0;    // cliente escolhido no lançamento rápido
@@ -209,6 +216,7 @@ public class MainActivity extends Activity {
         sync = new Sync(this, db, conta);
         sync.backupLocalSePreciso(); // cópia rotativa no aparelho (v0.9)
         if (db.vazio() && !prefs().getBoolean("exemplos_apagados", false)) db.semearExemplos();
+        gerarCobrancasContratosAoAbrir(); // contratos: cobrança do período (v0.10)
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -301,6 +309,8 @@ public class MainActivity extends Activity {
             case "cliente_ficha": telaClienteFicha(); break;
             case "avisos": telaAvisos(); break;
             case "contas": telaContas(); break;
+            case "contratos": telaContratos(); break;
+            case "contrato_detalhe": telaContratoDetalhe(); break;
             case "conta_detalhe": telaContaDetalhe(); break;
             case "fornecedores": telaFornecedores(); break;
             case "pedidos": telaPedidos(); break;
@@ -687,6 +697,39 @@ public class MainActivity extends Activity {
         topo.setLayoutParams(lp);
         return topo;
     }
+    // ---------- perfil do negócio (v0.10) ----------
+    // Porte + atividades ajustam linguagem e destaques, sem travar nada:
+    // sem perfil definido, tudo aparece como antes.
+    private String porteNegocio() { return prefs().getString("porte_negocio", ""); }
+    private boolean ehMei() { return "mei".equals(porteNegocio()); }
+    private boolean mostrarRadarMei() {
+        return porteNegocio().isEmpty() || ehMei();
+    }
+    private boolean temAtividade(String atividade) {
+        String todas = "," + prefs().getString("atividades_negocio", "") + ",";
+        return todas.contains("," + atividade + ",");
+    }
+    private String nomePorte(String porte) {
+        switch (porte) {
+            case "autonomo": return "Autônomo (PF, sem MEI)";
+            case "mei": return "MEI";
+            case "me": return "ME (microempresa)";
+            case "epp": return "EPP (pequeno porte)";
+            default: return "Não definido";
+        }
+    }
+    private String resumoPerfil() {
+        if (porteNegocio().isEmpty()) return "contar pra gente";
+        StringBuilder r = new StringBuilder(nomePorte(porteNegocio()));
+        String[][] ats = {{"revendedor", "revendedor"}, {"servicos", "serviços"},
+                {"loja", "loja física"}, {"online", "vendas online"}};
+        for (String[] a : ats)
+            if (temAtividade(a[0])) r.append(" • ").append(a[1]);
+        return r.toString();
+    }
+    private double limiteMei() { return prefs().getFloat("limite_mei", 81000f); }
+    private double dasMensal() { return prefs().getFloat("das_mensal", 0f); }
+
     private void dialogoNomeNegocio() {
         EditText nome = campo("Nome do seu negócio", false);
         nome.setText(prefs().getString("nome_negocio", ""));
@@ -880,14 +923,34 @@ public class MainActivity extends Activity {
             content.addView(linhaRetorno(p));
         }
 
-        // acessos discretos (funções da v0.1 que não têm aba)
+        // taxa de marketplace já descontada, mas visível (transparência)
+        double taxasMarket = db.taxasMarketplacePeriodo(iv[0], iv[1]);
+        if (taxasMarket > 0) {
+            content.addView(espaco(6));
+            content.addView(texto("Taxas de marketplace no período: "
+                    + brl(taxasMarket) + " (já descontadas do que entrou).",
+                    12, false, ON_SURFACE_VARIANT));
+        }
+        adicionarCardPerfil();
+
+        // acessos discretos; a ordem segue o perfil do negócio
         content.addView(espaco(10));
         LinearLayout atalhos = linha();
-        atalhos.addView(chip("Pedidos", false, v -> mostrar("pedidos")));
+        boolean destaqueContratos = temAtividade("servicos");
+        boolean destaquePedidos = temAtividade("online") || temAtividade("revendedor");
+        if (destaqueContratos)
+            atalhos.addView(chip("Contratos 🔁", true, v -> mostrar("contratos")));
+        if (destaquePedidos)
+            atalhos.addView(chip("Pedidos 📦", true, v -> mostrar("pedidos")));
+        if (!destaquePedidos)
+            atalhos.addView(chip("Pedidos", false, v -> mostrar("pedidos")));
+        if (!destaqueContratos)
+            atalhos.addView(chip("Contratos", false, v -> mostrar("contratos")));
         atalhos.addView(chip("A pagar / receber", false, v -> mostrar("contas")));
         atalhos.addView(chip("Clientes", false, v -> mostrar("clientes")));
         atalhos.addView(chip("Meu dinheiro", false, v -> mostrar("dinheiro")));
-        atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
+        if (mostrarRadarMei())
+            atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
         atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
         content.addView(rolavel(atalhos));
 
@@ -1809,6 +1872,19 @@ public class MainActivity extends Activity {
         acoes.addView(chip("Excluir cadastro", false, v -> confirmarExcluirCliente(cl)));
         content.addView(rolavel(acoes));
 
+        // contratos recorrentes deste cliente (v0.10)
+        content.addView(espaco(8));
+        content.addView(texto("Contratos", 17, true, ON_SURFACE));
+        List<Db.Contrato> contratosCliente = db.contratosDoCliente(cl.id);
+        if (contratosCliente.isEmpty())
+            content.addView(texto("Nenhum contrato recorrente com "
+                    + cl.nome + " ainda.", 14, false, ON_SURFACE_VARIANT));
+        for (Db.Contrato ct : contratosCliente) content.addView(cardContrato(ct));
+        LinearLayout lbNovoContrato = linha();
+        lbNovoContrato.addView(pill("+ Novo contrato com " + cl.nome, SURFACE, PRIMARY,
+                v -> dialogoContrato(null, cl.id)));
+        content.addView(lbNovoContrato);
+
         content.addView(espaco(8));
         content.addView(texto("Histórico", 17, true, ON_SURFACE));
         int mostrados = 0;
@@ -1959,15 +2035,21 @@ public class MainActivity extends Activity {
     private void telaCatalogo() {
         content.addView(topoPrincipal());
         content.addView(texto("Catálogo", 22, true, ON_SURFACE));
-        // aba Clientes dentro do Catálogo (pedido v0.6): cadastro e edição
-        // sem sair da tela; Gestão de clientes continua cuidando das contas
-        content.addView(segmented(new String[]{"Itens", "Clientes"},
-                "clientes".equals(abaCatalogo) ? 1 : 0, i -> {
-                    abaCatalogo = i == 1 ? "clientes" : "itens";
+        // abas dentro do Catálogo: Clientes (v0.6) e Contratos (v0.10) —
+        // contrato recorrente mora junto do que se vende e de quem compra,
+        // sem nova aba na navegação de baixo (operação continua limpa)
+        content.addView(segmented(new String[]{"Itens", "Clientes", "Contratos"},
+                "clientes".equals(abaCatalogo) ? 1
+                        : "contratos".equals(abaCatalogo) ? 2 : 0, i -> {
+                    abaCatalogo = i == 1 ? "clientes" : i == 2 ? "contratos" : "itens";
                     mostrar("catalogo");
                 }));
         if ("clientes".equals(abaCatalogo)) {
             telaCatalogoClientes();
+            return;
+        }
+        if ("contratos".equals(abaCatalogo)) {
+            preencherContratos();
             return;
         }
         List<Db.Produto> todos = db.produtosAtivos();
@@ -1984,9 +2066,9 @@ public class MainActivity extends Activity {
         content.addView(segmented(new String[]{"Todos", "Produtos", "Serviços"}, sel,
                 i -> { filtroCatalogo = filtros[i]; mostrar("catalogo"); }));
 
-        // alerta gentil de estoque baixo (≤5)
+        // alerta gentil de estoque baixo (estoque mínimo de cada item)
         List<Db.Produto> baixos = new ArrayList<>();
-        for (Db.Produto p : todos) if (!p.servico() && p.estoque <= 5) baixos.add(p);
+        for (Db.Produto p : todos) if (!p.servico() && p.estoque <= p.estoqueMinimo) baixos.add(p);
         if (!baixos.isEmpty()) {
             LinearLayout alerta = cardGentil();
             alerta.addView(texto("✦  Estoque baixo em " + baixos.size()
@@ -2258,11 +2340,16 @@ public class MainActivity extends Activity {
         mascaraMoeda(preco);
         EditText estoque = campo("Quantidade em estoque", true);
         estoque.setInputType(InputType.TYPE_CLASS_NUMBER);
+        EditText estoqueMin = campo("Avisar quando chegar em… (estoque mínimo)", true);
+        estoqueMin.setInputType(InputType.TYPE_CLASS_NUMBER);
         if (existente != null) {
             nome.setText(existente.nome);
             custo.setText(moedaCampo(existente.custo));
             preco.setText(moedaCampo(existente.preco));
             estoque.setText(String.valueOf(existente.estoque));
+            estoqueMin.setText(String.valueOf(existente.estoqueMinimo));
+        } else {
+            estoqueMin.setText("5");
         }
         form.addView(nome); form.addView(custo); form.addView(preco);
         LinearLayout blocoEstoque = new LinearLayout(this);
@@ -2270,6 +2357,9 @@ public class MainActivity extends Activity {
         blocoEstoque.addView(texto("Estoque atual (ajuste quando quiser)", 13, true,
                 ON_SURFACE_VARIANT));
         blocoEstoque.addView(estoque);
+        blocoEstoque.addView(texto("Estoque mínimo (aviso de reposição)",
+                13, true, ON_SURFACE_VARIANT));
+        blocoEstoque.addView(estoqueMin);
         form.addView(blocoEstoque);
         Runnable ajustarTipo = () -> blocoEstoque.setVisibility(
                 spTipo.getSelectedItemPosition() == 1 ? View.GONE : View.VISIBLE);
@@ -2313,15 +2403,18 @@ public class MainActivity extends Activity {
                 }
                 boolean servico = spTipo.getSelectedItemPosition() == 1;
                 int est = servico ? 0 : Math.max(0, (int) lerNumero(estoque));
+                int estMin = Math.max(0, (int) lerNumero(estoqueMin));
                 try {
                     if (existente == null) {
                         long id = db.addProduto(n, lerNumero(custo), lerNumero(preco), est,
                                 servico ? "servico" : "produto");
                         if (id <= 0) throw new IllegalStateException("insert");
+                        db.definirEstoqueMinimo(id, estMin);
                         aviso("Item " + n + " salvo! ✓");
                     } else {
                         db.atualizarProdutoCompleto(existente.id, n, lerNumero(custo),
-                                lerNumero(preco), est, servico ? "servico" : "produto");
+                                lerNumero(preco), est, servico ? "servico" : "produto",
+                                estMin);
                         aviso("Item atualizado! ✓");
                     }
                     dlg.dismiss();
@@ -2408,10 +2501,18 @@ public class MainActivity extends Activity {
         atalhos.addView(chip("A pagar / receber", false, v -> mostrar("contas")));
         atalhos.addView(chip("Lançar gasto", false, v -> dialogoGasto()));
         atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
-        atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
+        if (mostrarRadarMei())
+            atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
         content.addView(rolavel(atalhos));
+        double taxasMes = db.taxasMarketplacePeriodo(
+                Db.mesAtual() + "-01", Db.hoje());
+        if (taxasMes > 0)
+            content.addView(texto("Taxas de marketplace este mês: "
+                    + brl(taxasMes) + " (já descontadas das vendas).",
+                    12, false, ON_SURFACE_VARIANT));
         content.addView(espaco(8));
-        content.addView(texto("Lançamentos recentes", 17, true, ON_SURFACE));
+        content.addView(texto("Lançamentos recentes (toque para editar)",
+                17, true, ON_SURFACE));
 
         List<Db.Lancamento> lista = db.lancamentos();
         if (lista.isEmpty()) content.addView(texto("Nada lançado ainda.", 15, false, ON_SURFACE_VARIANT));
@@ -2426,9 +2527,16 @@ public class MainActivity extends Activity {
             linhaTopo.addView(texto((receita ? "+ " : "− ") + brl(l.valor), 16, true,
                     receita ? PRIMARY : SECONDARY));
             c.addView(linhaTopo);
-            c.addView(texto(l.categoria + " • " + formatarData(l.data)
+            String dataCaixa = l.pago && l.dataBaixa != null
+                    && !l.dataBaixa.isEmpty() && !l.dataBaixa.equals(l.data)
+                    ? " • " + (receita ? "recebido" : "pago") + " em "
+                            + formatarData(l.dataBaixa)
+                    : "";
+            c.addView(texto(l.categoria + " • " + formatarData(l.data) + dataCaixa
                     + (l.pago ? "" : " • " + nomeEtapa(l.etapa, receita)),
                     12, false, ON_SURFACE_VARIANT));
+            c.setForeground(ripple(16));
+            c.setOnClickListener(v -> dialogoEditarLancamento(l));
             if (!l.pago) {
                 c.addView(espaco(6));
                 LinearLayout lb = linha();
@@ -2541,11 +2649,375 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Radar MEI ----------
+    /** Card contextual gentil em Relatórios, conforme o perfil. Um só. */
+    private void adicionarCardPerfil() {
+        if (porteNegocio().isEmpty()) {
+            LinearLayout c = cardGentil();
+            c.addView(texto("✦  Como é o seu negócio?", 15, true,
+                    ON_SECONDARY_CONTAINER));
+            c.addView(texto("Conte se você é autônomo, MEI, ME… e o que vende. "
+                    + "O Erpocket destaca o que importa pra você (contratos, "
+                    + "pedidos, limite do MEI) e esconde o resto. Nada trava.",
+                    14, false, ON_SECONDARY_CONTAINER));
+            c.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Configurar meu perfil", SECONDARY, Color.WHITE,
+                    v -> dialogoTipoNegocio()));
+            c.addView(lb);
+            content.addView(c);
+            return;
+        }
+        if (ehMei() && limiteMei() > 0
+                && db.faturamentoAno() / limiteMei() >= 0.7) {
+            LinearLayout c = cardGentil();
+            c.addView(texto("✦  Radar MEI: "
+                    + pct(db.faturamentoAno() / limiteMei() * 100)
+                    + " do limite do ano", 15, true, ON_SECONDARY_CONTAINER));
+            c.addView(texto("Fique de olho no ritmo até dezembro para não "
+                    + "passar do limite sem perceber.", 14, false,
+                    ON_SECONDARY_CONTAINER));
+            c.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Ver radar MEI", SECONDARY, Color.WHITE,
+                    v -> mostrar("mei")));
+            c.addView(lb);
+            content.addView(c);
+            return;
+        }
+        if (temAtividade("servicos") && db.contratos().isEmpty()) {
+            LinearLayout c = cardGentil();
+            c.addView(texto("✦  Cobra todo mês dos mesmos clientes?",
+                    15, true, ON_SECONDARY_CONTAINER));
+            c.addView(texto("Cadastre um contrato recorrente e a cobrança "
+                    + "nasce sozinha todo período, com Pix.", 14, false,
+                    ON_SECONDARY_CONTAINER));
+            c.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Criar contrato", SECONDARY, Color.WHITE,
+                    v -> dialogoContrato(null, 0)));
+            c.addView(lb);
+            content.addView(c);
+        }
+    }
+
+    /** Porte (um) + atividades (várias), em linguagem simples. */
+    private void dialogoTipoNegocio() {
+        if (barrarSomenteLeitura()) return;
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(texto("Isso só ajusta os destaques do app — nada fica "
+                + "bloqueado e você pode mudar quando quiser.", 13, false,
+                ON_SURFACE_VARIANT));
+        form.addView(espaco(6));
+        form.addView(texto("Qual é o seu porte hoje?", 15, true, ON_SURFACE));
+        String[][] portes = {
+                {"autonomo", "Autônomo (PF, sem MEI)",
+                        "Trabalha por conta própria, sem CNPJ de MEI."},
+                {"mei", "MEI",
+                        "Microempreendedor individual: paga o DAS todo mês e "
+                                + "tem limite de faturamento no ano."},
+                {"me", "ME (microempresa)",
+                        "Empresa um pouco maior que o MEI, com contador."},
+                {"epp", "EPP (empresa de pequeno porte)",
+                        "Maior que a ME; o Erpocket continua servindo pro "
+                                + "dia a dia simples."}};
+        final String[] porteSel = {porteNegocio()};
+        List<CheckBox> caixasPorte = new ArrayList<>();
+        for (String[] p : portes) {
+            CheckBox cb = new CheckBox(this);
+            cb.setMinimumHeight(dp(48));
+            cb.setText(p[1]);
+            cb.setTextSize(15);
+            cb.setChecked(p[0].equals(porteSel[0]));
+            cb.setOnCheckedChangeListener((b, marcado) -> {
+                if (!marcado) return;
+                porteSel[0] = p[0];
+                for (CheckBox outra : caixasPorte)
+                    if (outra != cb) outra.setChecked(false);
+            });
+            caixasPorte.add(cb);
+            form.addView(cb);
+            TextView desc = texto(p[2], 12, false, ON_SURFACE_VARIANT);
+            desc.setPadding(dp(48), 0, 0, dp(4));
+            form.addView(desc);
+        }
+        form.addView(espaco(6));
+        form.addView(texto("E o que você faz? (pode marcar vários)",
+                15, true, ON_SURFACE));
+        String[][] atividades = {
+                {"revendedor", "Revendedor",
+                        "Compra pra revender (preço especial pra quem compra "
+                                + "de você pra revender também)."},
+                {"servicos", "Prestador de serviços",
+                        "Vende seu trabalho; contratos recorrentes ganham "
+                                + "destaque."},
+                {"loja", "Loja física",
+                        "Atende clientes num ponto físico."},
+                {"online", "Vendedor online / marketplace",
+                        "Vende por Mercado Livre, Shopee, Instagram…; pedidos "
+                                + "ganham destaque."}};
+        List<CheckBox> caixasAtiv = new ArrayList<>();
+        List<String> chavesAtiv = new ArrayList<>();
+        for (String[] a : atividades) {
+            CheckBox cb = new CheckBox(this);
+            cb.setMinimumHeight(dp(48));
+            cb.setText(a[1]);
+            cb.setTextSize(15);
+            cb.setChecked(temAtividade(a[0]));
+            caixasAtiv.add(cb);
+            chavesAtiv.add(a[0]);
+            form.addView(cb);
+            TextView desc = texto(a[2], 12, false, ON_SURFACE_VARIANT);
+            desc.setPadding(dp(48), 0, 0, dp(4));
+            form.addView(desc);
+        }
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Tipo de negócio")
+                .setView(rolagem)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    if (barrarSomenteLeitura()) return;
+                    if (porteSel[0].isEmpty()) {
+                        mostrarErro(erro, "Escolha um porte (pode mudar depois).");
+                        return;
+                    }
+                    StringBuilder ats = new StringBuilder();
+                    for (int i = 0; i < caixasAtiv.size(); i++)
+                        if (caixasAtiv.get(i).isChecked()) {
+                            if (ats.length() > 0) ats.append(",");
+                            ats.append(chavesAtiv.get(i));
+                        }
+                    prefs().edit()
+                            .putString("porte_negocio", porteSel[0])
+                            .putString("atividades_negocio", ats.toString())
+                            .apply();
+                    aviso("Perfil salvo: " + resumoPerfil() + " ✓");
+                    dlg.dismiss();
+                    mostrar(telaAtual);
+                }));
+        dlg.show();
+    }
+
+    /** Limite anual + DAS mensal do MEI (valores do próprio boleto/contador). */
+    private void dialogoConfigMei() {
+        if (barrarSomenteLeitura()) return;
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(texto("Limite de faturamento do ano (R$)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText limite = campo("Ex.: 81.000,00", true);
+        mascaraMoeda(limite);
+        limite.setText(moedaCampo(limiteMei()));
+        form.addView(limite);
+        form.addView(texto("O limite oficial muda com a lei e é proporcional "
+                + "se você abriu o MEI no meio do ano — ajuste aqui com o "
+                + "valor que vale pra você.", 12, false, ON_SURFACE_VARIANT));
+        form.addView(texto("DAS mensal (R$, do seu boleto)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText das = campo("Ex.: 75,90", true);
+        mascaraMoeda(das);
+        if (dasMensal() > 0) das.setText(moedaCampo(dasMensal()));
+        form.addView(das);
+        form.addView(texto("Com o DAS informado, o Erpocket lembra de separar "
+                + "esse valor todo mês (vence geralmente dia 20).",
+                12, false, ON_SURFACE_VARIANT));
+        TextView erro = erroForm();
+        form.addView(erro);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Ajustes do MEI")
+                .setView(form)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double lim = lerNumero(limite);
+                    if (lim <= 0) {
+                        mostrarErro(erro, "Informe o limite do ano.");
+                        limite.requestFocus();
+                        return;
+                    }
+                    prefs().edit()
+                            .putFloat("limite_mei", (float) lim)
+                            .putFloat("das_mensal", (float) lerNumero(das))
+                            .apply();
+                    aviso("Ajustes do MEI salvos ✓");
+                    dlg.dismiss();
+                    mostrar("mei");
+                }));
+        dlg.show();
+    }
+
+    /** Editar lançamento: corrigir valor/data/baixa sem apagar e refazer. */
+    private void dialogoEditarLancamento(Db.Lancamento l) {
+        if (barrarSomenteLeitura()) return;
+        boolean receita = "receita".equals(l.tipo);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(texto("Descrição", 13, true, ON_SURFACE_VARIANT));
+        EditText desc = campo("Descrição", false);
+        desc.setText(l.descricao);
+        form.addView(desc);
+        form.addView(texto("Valor (R$)", 13, true, ON_SURFACE_VARIANT));
+        EditText valor = campo("Valor", true);
+        mascaraMoeda(valor);
+        valor.setText(moedaCampo(l.valor));
+        form.addView(valor);
+        form.addView(texto("Categoria", 13, true, ON_SURFACE_VARIANT));
+        EditText categoria = campo("Categoria", false);
+        categoria.setText(l.categoria);
+        form.addView(categoria);
+        form.addView(texto("Data do lançamento (dd/mm/aaaa)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText data = campo(formatarData(l.data), false);
+        data.setText(formatarData(l.data));
+        form.addView(data);
+        CheckBox pago = new CheckBox(this);
+        pago.setMinimumHeight(dp(48));
+        pago.setText(receita ? "Já recebi" : "Já paguei");
+        pago.setTextSize(15);
+        pago.setChecked(l.pago);
+        form.addView(pago);
+        form.addView(texto(receita ? "Data em que o dinheiro entrou"
+                        : "Data em que o dinheiro saiu",
+                13, true, ON_SURFACE_VARIANT));
+        EditText baixa = campo(formatarData(Db.hoje()), false);
+        baixa.setText(formatarData(l.dataBaixa != null
+                && !l.dataBaixa.isEmpty() ? l.dataBaixa : Db.hoje()));
+        form.addView(baixa);
+        form.addView(texto("É essa data que conta no lucro do mês: fiado de "
+                + "dezembro recebido em janeiro entra em janeiro.",
+                12, false, ON_SURFACE_VARIANT));
+        form.addView(texto("Vencimento (dd/mm/aaaa, vazio = sem vencimento)",
+                13, true, ON_SURFACE_VARIANT));
+        EditText venc = campo("Sem vencimento", false);
+        if (l.vencimento != null) venc.setText(formatarData(l.vencimento));
+        form.addView(venc);
+        if (l.contratoId > 0)
+            form.addView(texto("🔁 Cobrança de contrato: editar aqui não muda "
+                    + "o contrato nem as próximas cobranças.", 12, false,
+                    ON_SURFACE_VARIANT));
+        form.addView(texto("Editar não mexe em estoque nem em pedido — se "
+                + "precisar, ajuste o estoque no Catálogo.", 12, false,
+                ON_SURFACE_VARIANT));
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(receita ? "Editar receita" : "Editar despesa")
+                .setView(rolagem)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    if (barrarSomenteLeitura()) return;
+                    String dsc = desc.getText().toString().trim();
+                    if (dsc.isEmpty()) {
+                        mostrarErro(erro, "A descrição não pode ficar vazia.");
+                        desc.requestFocus();
+                        return;
+                    }
+                    double vLanc = lerNumero(valor);
+                    if (vLanc <= 0) {
+                        mostrarErro(erro, "Informe um valor maior que zero.");
+                        valor.requestFocus();
+                        return;
+                    }
+                    String dataIso = parseDataBr(data.getText().toString().trim());
+                    if (dataIso == null) {
+                        mostrarErro(erro, "Data no formato dd/mm/aaaa.");
+                        data.requestFocus();
+                        return;
+                    }
+                    String baixaIso = "";
+                    if (pago.isChecked()) {
+                        baixaIso = parseDataBr(baixa.getText().toString().trim());
+                        if (baixaIso == null) {
+                            mostrarErro(erro, "Data da baixa no formato dd/mm/aaaa.");
+                            baixa.requestFocus();
+                            return;
+                        }
+                    }
+                    String vencTxt = venc.getText().toString().trim();
+                    String vencIso = vencTxt.isEmpty() ? null : parseDataBr(vencTxt);
+                    if (!vencTxt.isEmpty() && vencIso == null) {
+                        mostrarErro(erro, "Vencimento no formato dd/mm/aaaa.");
+                        venc.requestFocus();
+                        return;
+                    }
+                    l.descricao = dsc;
+                    l.valor = vLanc;
+                    l.categoria = categoria.getText().toString().trim();
+                    l.data = dataIso;
+                    l.pago = pago.isChecked();
+                    l.dataBaixa = baixaIso;
+                    l.vencimento = vencIso;
+                    db.atualizarLancamento(l);
+                    aviso("Lançamento atualizado ✓");
+                    dlg.dismiss();
+                    mostrar(telaAtual);
+                }));
+        dlg.show();
+        LinearLayout lbExcluir = linha();
+        lbExcluir.setPadding(0, dp(10), 0, 0);
+        lbExcluir.addView(pill("🗑 Excluir lançamento", SURFACE, ERROR, v -> {
+            dlg.dismiss();
+            confirmarExcluirLancamento(l);
+        }));
+        form.addView(lbExcluir);
+    }
+
+    private void confirmarExcluirLancamento(Db.Lancamento l) {
+        if (barrarSomenteLeitura()) return;
+        String extra = l.contratoId > 0
+                ? "\n\nÉ cobrança de contrato: ela pode nascer de novo na "
+                        + "próxima geração (mesma competência). Para não "
+                        + "cobrar, pause ou encerre o contrato."
+                : "\n\nEstoque e pedidos não mudam com a exclusão.";
+        new AlertDialog.Builder(this)
+                .setTitle("Excluir lançamento?")
+                .setMessage(l.descricao + " • " + brl(l.valor) + extra
+                        + "\n\nIsso não tem desfazer.")
+                .setPositiveButton("Excluir", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
+                    db.excluirLancamento(l.id);
+                    aviso("Lançamento excluído.");
+                    mostrar("conta_detalhe".equals(telaAtual)
+                            ? "contas" : telaAtual);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
     private void telaMei() {
-        double limite = 81000.0;
+        double limite = limiteMei();
         double faturou = db.faturamentoAno();
         double pctUsado = Math.min(100, faturou / limite * 100);
-        content.addView(cabecalhoFluxo("Radar do limite MEI", "Sem surpresa no fim do ano", "relatorios", null));
+        content.addView(cabecalhoFluxo("Radar do limite MEI", "Sem surpresa no fim do ano", "relatorios",
+                pill("Ajustes", SURFACE, PRIMARY, v -> dialogoConfigMei())));
+        if (!porteNegocio().isEmpty() && !ehMei()) {
+            LinearLayout nota = cardGentil();
+            nota.addView(texto("✦  Você é " + nomePorte(porteNegocio()),
+                    15, true, ON_SECONDARY_CONTAINER));
+            nota.addView(texto("O radar de limite e a reserva do DAS são do "
+                    + "MEI, então ficam escondidos pra você. Se virar MEI, "
+                    + "troque o perfil em Configurações → Tipo de negócio.",
+                    14, false, ON_SECONDARY_CONTAINER));
+            content.addView(nota);
+            return;
+        }
         content.addView(texto("O MEI pode faturar até " + brl(limite) + " por ano. "
                 + "Aqui você acompanha quanto já faturou neste ano para não ser pego de surpresa.",
                 14, false, ON_SURFACE_VARIANT));
@@ -2573,6 +3045,46 @@ public class MainActivity extends Activity {
         LinearLayout gentil = cardGentil();
         gentil.addView(texto("✦  " + alerta, 15, false, ON_SECONDARY_CONTAINER));
         content.addView(gentil);
+        content.addView(texto("Faturamento = vendas registradas neste ano "
+                + "(inclusive fiado ainda não recebido). Limite errado pra "
+                + "você? Toque em Ajustes.", 12, false, ON_SURFACE_VARIANT));
+
+        // reserva do DAS
+        content.addView(espaco(8));
+        content.addView(texto("Reserva do DAS", 17, true, ON_SURFACE));
+        LinearLayout dasCard = card(SURFACE, 18);
+        if (dasMensal() <= 0) {
+            dasCard.addView(texto("Informe o valor do seu DAS em Ajustes e o "
+                    + "Erpocket lembra de separar esse valor todo mês — sem "
+                    + "surpresa no dia 20.", 14, false, ON_SURFACE_VARIANT));
+            LinearLayout lb = linha();
+            lb.addView(pill("Informar meu DAS", PRIMARY, Color.WHITE,
+                    v -> dialogoConfigMei()));
+            dasCard.addView(espaco(8));
+            dasCard.addView(lb);
+        } else {
+            double pagoMes = db.dasPagoMes();
+            dasCard.addView(texto("Separe " + brl(dasMensal())
+                    + " este mês pro DAS (vence geralmente dia 20).",
+                    15, true, ON_SURFACE));
+            dasCard.addView(texto(pagoMes > 0
+                    ? "✓ DAS deste mês já lançado como pago: " + brl(pagoMes)
+                    : "Ainda não vi o DAS deste mês lançado como pago.",
+                    14, false, pagoMes > 0 ? PRIMARY : SECONDARY));
+            if (pagoMes <= 0) {
+                LinearLayout lb = linha();
+                lb.addView(pill("Lançar DAS pago ✓", PRIMARY, Color.WHITE, v -> {
+                    if (barrarSomenteLeitura()) return;
+                    db.addLanc("despesa", "Impostos/DAS", "DAS MEI",
+                            dasMensal(), true);
+                    aviso("DAS lançado como pago ✓");
+                    mostrar("mei");
+                }));
+                dasCard.addView(espaco(8));
+                dasCard.addView(lb);
+            }
+        }
+        content.addView(dasCard);
     }
 
     // ---------- Avisos (central interna) ----------
@@ -2641,9 +3153,45 @@ public class MainActivity extends Activity {
                         }));
             }
         }
+        if (prefs().getBoolean("aviso_contratos", true)) {
+            for (Db.Contrato ct : db.contratos()) {
+                if (!ct.ativo()) continue;
+                Db.Cliente clCt = ct.clienteId > 0 ? db.clientePorId(ct.clienteId) : null;
+                String quem = clCt == null ? "" : " • " + clCt.nome;
+                String prox = db.proximoVencimentoContrato(ct);
+                if (prox != null && Contratos.diasEntre(hoje, prox) <= 7) {
+                    total++;
+                    content.addView(cardAviso("🔁 Contrato vencendo "
+                                    + (prox.equals(hoje) ? "hoje"
+                                            : "em " + formatarData(prox)),
+                            ct.titulo + quem + " • " + brl(db.valorAtualContrato(ct)),
+                            v -> { contratoDetalheId = ct.id; mostrar("contrato_detalhe"); }));
+                }
+                if (Contratos.dataIsoValida(ct.dataFim)
+                        && ct.dataFim.compareTo(hoje) >= 0
+                        && Contratos.diasEntre(hoje, ct.dataFim) <= 30) {
+                    total++;
+                    content.addView(cardAviso("🔁 Contrato terminando — renovar?",
+                            ct.titulo + quem + " • termina em "
+                                    + formatarData(ct.dataFim),
+                            v -> { contratoDetalheId = ct.id; mostrar("contrato_detalhe"); }));
+                }
+            }
+        }
+        if (ehMei() && dasMensal() > 0
+                && Integer.parseInt(hoje.substring(8, 10)) >= 15
+                && db.dasPagoMes() <= 0
+                && prefs().getBoolean("aviso_vencendo", true)) {
+            total++;
+            content.addView(cardAviso("🧾 DAS do MEI deste mês",
+                    "Separe " + brl(dasMensal())
+                            + " — vence geralmente dia 20 e ainda não foi "
+                            + "lançado como pago.",
+                    v -> mostrar("mei")));
+        }
         if (prefs().getBoolean("aviso_estoque", true)) {
             for (Db.Produto p : db.produtosAtivos()) {
-                if (p.servico() || p.estoque > 5) continue;
+                if (p.servico() || p.estoque > p.estoqueMinimo) continue;
                 total++;
                 content.addView(cardAviso("⚠ Estoque baixo",
                         p.nome + ": " + p.estoque + " un. — vale repor",
@@ -2653,8 +3201,8 @@ public class MainActivity extends Activity {
         if (total == 0) {
             LinearLayout ok = card(MENTA_CLARA, 18);
             ok.addView(texto("Tudo em dia por aqui ✓", 16, true, PRIMARY));
-            ok.addView(texto("Nenhum aviso no momento. Contas vencendo, estoque baixo, "
-                    + "prêmios e pedidos novos aparecem aqui.", 14, false, ON_PRIMARY_CONTAINER));
+            ok.addView(texto("Nenhum aviso no momento. Contas vencendo, contratos, "
+                    + "estoque baixo, prêmios e pedidos novos aparecem aqui.", 14, false, ON_PRIMARY_CONTAINER));
             content.addView(ok);
         }
         content.addView(espaco(8));
@@ -2781,7 +3329,39 @@ public class MainActivity extends Activity {
             resumo.addView(texto("Vencimento: " + formatarData(l.vencimento), 14, false, ON_SURFACE));
         if (l.formaPagamento != null && !l.formaPagamento.isEmpty())
             resumo.addView(texto("Forma: " + l.formaPagamento, 14, false, ON_SURFACE));
-        resumo.addView(texto("Registrado em " + formatarData(l.data), 13, false, ON_SURFACE_VARIANT));
+        if (l.contratoId > 0) {
+            Db.Contrato ct = db.contratoPorId(l.contratoId);
+            if (ct != null) {
+                TextView linkContrato = texto("🔁 Contrato: " + ct.titulo
+                        + (l.competencia == null || l.competencia.isEmpty() ? ""
+                                : " • competência "
+                                        + Contratos.competenciaBonita(l.competencia))
+                        + "  ›", 14, true, PRIMARY);
+                linkContrato.setMinHeight(dp(48));
+                linkContrato.setGravity(Gravity.CENTER_VERTICAL);
+                linkContrato.setForeground(ripple(12));
+                linkContrato.setOnClickListener(v -> {
+                    contratoDetalheId = ct.id;
+                    mostrar("contrato_detalhe");
+                });
+                resumo.addView(linkContrato);
+            }
+        }
+        resumo.addView(texto("Registrado em " + formatarData(l.data)
+                + (l.pago && l.dataBaixa != null && !l.dataBaixa.isEmpty()
+                        ? " • " + (receita ? "recebido" : "pago") + " em "
+                                + formatarData(l.dataBaixa) : ""),
+                13, false, ON_SURFACE_VARIANT));
+        LinearLayout lbEditarLanc = linha();
+        lbEditarLanc.setPadding(0, dp(8), 0, 0);
+        lbEditarLanc.addView(pill("✎ Editar lançamento", SURFACE, PRIMARY,
+                v -> dialogoEditarLancamento(l)));
+        View espEL = espaco(0);
+        espEL.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lbEditarLanc.addView(espEL);
+        lbEditarLanc.addView(pill("🗑 Excluir", SURFACE, ERROR,
+                v -> confirmarExcluirLancamento(l)));
+        resumo.addView(rolavel(lbEditarLanc));
         content.addView(resumo);
 
         content.addView(texto("Etapas", 17, true, ON_SURFACE));
@@ -3023,6 +3603,715 @@ public class MainActivity extends Activity {
                     mostrar("conta_detalhe");
                 }));
         dlg.show();
+    }
+
+    // ---------- Contratos recorrentes (v0.10) ----------
+    // Entrada: aba Contratos dentro do Catálogo (junto de Itens e
+    // Clientes), chip em Relatórios e seção na ficha do cliente. A
+    // navegação de baixo não muda — a operação diária segue limpa.
+
+    /** Ao abrir/logar/revalidar: gera a cobrança do período, sem duplicar. */
+    private void gerarCobrancasContratosAoAbrir() {
+        try {
+            if (!conta.logado() || conta.deveTrocarSenha()
+                    || !conta.podeEditarAgora()) return; // somente leitura não gera
+            int n = db.gerarCobrancasContratos(false);
+            if (n > 0) aviso(n + (n == 1 ? " cobrança de contrato gerada"
+                    : " cobranças de contrato geradas") + " 🔁");
+        } catch (Exception ignored) { }
+    }
+
+    private void telaContratos() {
+        content.addView(cabecalhoFluxo("Contratos",
+                "Cobrança recorrente sem você precisar lembrar", "relatorios", null));
+        preencherContratos();
+    }
+
+    private void preencherContratos() {
+        List<Db.Contrato> todos = db.contratos();
+        int ativos = 0, inadimplentes = 0;
+        double recorrenteMes = 0;
+        for (Db.Contrato ct : todos) {
+            if (ct.ativo()) {
+                ativos++;
+                recorrenteMes += Contratos.equivalenteMensal(ct.periodicidade,
+                        db.valorAtualContrato(ct));
+            }
+            if (db.contratoInadimplente(ct.id)) inadimplentes++;
+        }
+        adicionarParMetricas(content,
+                cardMetrica("Contratos ativos", String.valueOf(ativos),
+                        todos.size() + " no total", null),
+                cardMetrica("Recorrente/mês", brl(recorrenteMes),
+                        inadimplentes > 0
+                                ? inadimplentes + " inadimplente(s) ⚠"
+                                : "tudo em dia ✓", null));
+        content.addView(botaoLargo("+ Novo contrato", PRIMARY, Color.WHITE,
+                v -> dialogoContrato(null, 0)));
+        LinearLayout acoes = linha();
+        acoes.addView(chip("Gerar cobranças do mês", false, v -> {
+            if (barrarSomenteLeitura()) return;
+            int n = db.gerarCobrancasContratos(true);
+            aviso(n > 0 ? n + (n == 1 ? " cobrança gerada" : " cobranças geradas")
+                            + " — veja em A receber 🔁"
+                    : "Nada novo pra gerar: as cobranças do mês já existem ✓");
+            mostrar(telaAtual);
+        }));
+        content.addView(rolavel(acoes));
+        content.addView(espaco(6));
+
+        String[][] filtros = {{"todos", "Todos"}, {"ativo", "Ativos"},
+                {"inadimplente", "Inadimplentes"}, {"pausado", "Pausados"},
+                {"encerrado", "Encerrados"}};
+        LinearLayout chips = linha();
+        for (String[] f : filtros)
+            chips.addView(chip(f[1], filtroContratos.equals(f[0]), v -> {
+                filtroContratos = f[0];
+                mostrar(telaAtual);
+            }));
+        content.addView(rolavel(chips));
+        content.addView(espaco(6));
+
+        int mostrados = 0;
+        for (Db.Contrato ct : todos) {
+            boolean inad = db.contratoInadimplente(ct.id);
+            if ("inadimplente".equals(filtroContratos) && !inad) continue;
+            if (!"todos".equals(filtroContratos)
+                    && !"inadimplente".equals(filtroContratos)
+                    && !filtroContratos.equals(ct.status)) continue;
+            mostrados++;
+            content.addView(cardContrato(ct));
+        }
+        if (mostrados == 0) {
+            LinearLayout vazio = cardGentil();
+            vazio.addView(texto(todos.isEmpty()
+                    ? "✦  Cobra todo mês da mesma pessoa?"
+                    : "Nada neste filtro", 15, true, ON_SECONDARY_CONTAINER));
+            vazio.addView(texto(todos.isEmpty()
+                    ? "Cadastre um contrato (manutenção, mensalidade, revenda…) "
+                            + "e o Erpocket gera a conta a receber sozinho todo "
+                            + "período, com Pix pelo fluxo de sempre."
+                    : "Troque o filtro acima para ver os outros contratos.",
+                    14, false, ON_SECONDARY_CONTAINER));
+            content.addView(vazio);
+        }
+        content.addView(espaco(4));
+        content.addView(texto("A cobrança nasce sozinha ao abrir o app e na "
+                + "madrugada, um pouco antes do vencimento. Pausar não apaga "
+                + "cobrança já gerada; reativar não cobra o período pausado.",
+                12, false, ON_SURFACE_VARIANT));
+    }
+
+    private View cardContrato(Db.Contrato ct) {
+        double atrasado = db.atrasadoContrato(ct.id);
+        boolean inad = atrasado > 0;
+        LinearLayout c = card(inad ? SECONDARY_CONTAINER : SURFACE, 16);
+        LinearLayout lt = linha();
+        lt.addView(textoUmaLinha(ct.titulo, 15, true, ON_SURFACE),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        lt.addView(texto(brl(db.valorAtualContrato(ct))
+                        + ("semanal".equals(ct.periodicidade) ? "/sem" : "/mês"),
+                16, true, PRIMARY));
+        c.addView(lt);
+        Db.Cliente cl = ct.clienteId > 0 ? db.clientePorId(ct.clienteId) : null;
+        String prox = ct.ativo() ? db.proximoVencimentoContrato(ct) : null;
+        String detalhe = (cl == null ? "Sem cliente" : cl.nome)
+                + " • " + Contratos.nomeTipo(ct.tipo)
+                + " • " + Contratos.nomePeriodicidade(ct.periodicidade);
+        if (inad) detalhe += " • ⚠ inadimplente: " + brl(atrasado) + " atrasado";
+        else if (prox != null) detalhe += " • próximo vencimento " + formatarData(prox);
+        else if ("pausado".equals(ct.status)) detalhe += " • pausado";
+        else if ("encerrado".equals(ct.status)) detalhe += " • encerrado";
+        c.addView(texto(detalhe, 12, inad, inad ? SECONDARY : ON_SURFACE_VARIANT));
+        String desconto = textoDescontoContrato(ct);
+        if (desconto != null)
+            c.addView(texto(desconto, 12, false, ON_SURFACE_VARIANT));
+        c.setForeground(ripple(16));
+        c.setOnClickListener(v -> {
+            contratoDetalheId = ct.id;
+            mostrar("contrato_detalhe");
+        });
+        return c;
+    }
+
+    /** Preço de tabela × preço do contrato (revendedor), sem tabela complexa. */
+    private String textoDescontoContrato(Db.Contrato ct) {
+        if (ct.produtoId <= 0) return null;
+        Db.Produto p = db.produtoPorId(ct.produtoId);
+        if (p == null || p.preco <= 0) return null;
+        if (Math.abs(p.preco - ct.valor) < 0.005)
+            return "Tabela: " + brl(p.preco) + " (" + p.nome + ") — mesmo preço";
+        double pctDesc = (p.preco - ct.valor) / p.preco * 100.0;
+        return "Tabela: " + brl(p.preco) + " (" + p.nome + ") • contrato: "
+                + brl(ct.valor)
+                + (pctDesc > 0 ? " • " + pct(pctDesc) + " abaixo da tabela"
+                        : " • " + pct(-pctDesc) + " acima da tabela");
+    }
+
+    private void telaContratoDetalhe() {
+        Db.Contrato ct = db.contratoPorId(contratoDetalheId);
+        if (ct == null) { mostrar("contratos"); return; }
+        Db.Cliente cl = ct.clienteId > 0 ? db.clientePorId(ct.clienteId) : null;
+        double atrasado = db.atrasadoContrato(ct.id);
+        content.addView(cabecalhoFluxo(ct.titulo,
+                Contratos.nomeTipo(ct.tipo) + " • "
+                        + ("ativo".equals(ct.status) ? "ativo"
+                                : "pausado".equals(ct.status) ? "pausado" : "encerrado"),
+                "contratos",
+                pill("Editar", SURFACE, PRIMARY, v -> dialogoContrato(ct, 0))));
+
+        LinearLayout resumo = card(atrasado > 0 ? SECONDARY_CONTAINER : SURFACE, 18);
+        resumo.addView(texto(brl(db.valorAtualContrato(ct))
+                        + ("semanal".equals(ct.periodicidade) ? " por semana" : " por mês"),
+                26, true, PRIMARY));
+        if (Math.abs(db.valorAtualContrato(ct) - ct.valor) > 0.005)
+            resumo.addView(texto("Valor original " + brl(ct.valor)
+                    + " + reajuste anual de " + pct(ct.reajustePct),
+                    13, false, ON_SURFACE_VARIANT));
+        if (cl != null) {
+            TextView linkCliente = texto("Cliente: " + cl.nome + "  ›",
+                    14, true, ON_SURFACE);
+            linkCliente.setMinHeight(dp(48));
+            linkCliente.setGravity(Gravity.CENTER_VERTICAL);
+            linkCliente.setForeground(ripple(12));
+            linkCliente.setOnClickListener(v -> {
+                clienteFichaId = cl.id;
+                clienteFichaOrigem = "contrato_detalhe";
+                mostrar("cliente_ficha");
+            });
+            resumo.addView(linkCliente);
+        } else {
+            resumo.addView(texto("Sem cliente vinculado (cadastro excluído?)",
+                    14, false, SECONDARY));
+        }
+        resumo.addView(texto("semanal".equals(ct.periodicidade)
+                        ? "Vence toda " + Contratos.nomeDiaSemana(ct.diaVencimento)
+                        : "Vence dia " + ct.diaVencimento + " de cada mês"
+                                + (ct.diaVencimento > 28
+                                        ? " (mês curto: último dia)" : ""),
+                14, false, ON_SURFACE));
+        String prox = ct.ativo() ? db.proximoVencimentoContrato(ct) : null;
+        if (prox != null)
+            resumo.addView(texto("Próximo vencimento: " + formatarData(prox),
+                    14, false, ON_SURFACE));
+        resumo.addView(texto("Começou em " + formatarData(ct.dataInicio)
+                + (Contratos.dataIsoValida(ct.dataFim)
+                        ? " • termina em " + formatarData(ct.dataFim)
+                        : " • sem data de fim")
+                + (ct.reajustePct > 0
+                        ? " • reajuste anual de " + pct(ct.reajustePct)
+                        : " • sem reajuste automático"),
+                13, false, ON_SURFACE_VARIANT));
+        String desconto = textoDescontoContrato(ct);
+        if (desconto != null)
+            resumo.addView(texto(desconto, 13, false, ON_SURFACE_VARIANT));
+        if (ct.observacoes != null && !ct.observacoes.trim().isEmpty())
+            resumo.addView(texto("Obs.: " + ct.observacoes, 13, false,
+                    ON_SURFACE_VARIANT));
+        if (atrasado > 0)
+            resumo.addView(texto("⚠ Inadimplente: " + brl(atrasado)
+                    + " vencido e não pago.", 14, true, SECONDARY));
+        content.addView(resumo);
+
+        // ações
+        LinearLayout acoes = linha();
+        if (ct.ativo()) {
+            acoes.addView(chip("Gerar cobranças do mês", false, v -> {
+                if (barrarSomenteLeitura()) return;
+                int n = db.gerarCobrancasContratos(true);
+                aviso(n > 0 ? n + (n == 1 ? " cobrança gerada" : " cobranças geradas")
+                        : "As cobranças do mês já existem ✓");
+                mostrar("contrato_detalhe");
+            }));
+            acoes.addView(chip("Pausar", false, v -> confirmarStatusContrato(ct,
+                    "pausado", "Pausar contrato?",
+                    "Nenhuma cobrança nova nasce enquanto estiver pausado. "
+                            + "As já geradas continuam em aberto até serem pagas.")));
+            acoes.addView(chip("Encerrar", false, v -> confirmarStatusContrato(ct,
+                    "encerrado", "Encerrar contrato?",
+                    "O contrato para de gerar cobranças. O histórico e as "
+                            + "cobranças em aberto ficam guardados.")));
+        } else {
+            acoes.addView(chip("Reativar", false, v -> confirmarStatusContrato(ct,
+                    "ativo", "Reativar contrato?",
+                    "As cobranças voltam a nascer a partir de hoje — o período "
+                            + "pausado/encerrado não é cobrado retroativamente.")));
+            if ("pausado".equals(ct.status))
+                acoes.addView(chip("Encerrar", false, v -> confirmarStatusContrato(ct,
+                        "encerrado", "Encerrar contrato?",
+                        "O contrato para de gerar cobranças. O histórico fica.")));
+        }
+        acoes.addView(chip("Modelo de contrato", false,
+                v -> dialogoModeloContrato(ct)));
+        content.addView(rolavel(acoes));
+
+        content.addView(espaco(8));
+        content.addView(texto("Histórico de cobranças", 17, true, ON_SURFACE));
+        List<Db.Lancamento> cobrancas = db.cobrancasDoContrato(ct.id);
+        if (cobrancas.isEmpty())
+            content.addView(texto("Nenhuma cobrança gerada ainda. Ela nasce "
+                    + "sozinha perto do vencimento, ou toque em "
+                    + "\"Gerar cobranças do mês\".", 14, false, ON_SURFACE_VARIANT));
+        // mais recentes primeiro na tela
+        for (int i = cobrancas.size() - 1; i >= 0; i--) {
+            Db.Lancamento l = cobrancas.get(i);
+            boolean vencida = !l.pago && l.vencimento != null
+                    && l.vencimento.compareTo(Db.hoje()) < 0;
+            LinearLayout c = card(vencida ? SECONDARY_CONTAINER : SURFACE, 16);
+            LinearLayout lt = linha();
+            lt.addView(textoUmaLinha("Competência "
+                            + Contratos.competenciaBonita(l.competencia),
+                    15, true, ON_SURFACE), new LinearLayout.LayoutParams(0, -2, 1));
+            lt.addView(texto(brl(l.valor), 16, true, PRIMARY));
+            c.addView(lt);
+            c.addView(texto((l.vencimento == null ? ""
+                            : "vence " + formatarData(l.vencimento) + " • ")
+                    + (l.pago ? "pago ✓" : vencida ? "⚠ atrasado"
+                            : nomeEtapa(l.etapa, true)),
+                    12, vencida, vencida ? SECONDARY : ON_SURFACE_VARIANT));
+            if (!l.pago) {
+                LinearLayout lb = linha();
+                lb.setPadding(0, dp(8), 0, 0);
+                lb.addView(pill("Cobrar com Pix", PRIMARY, Color.WHITE,
+                        v -> cobrarComPix(l.id, 0, l.clienteId, l.valor,
+                                "Cobrança Pix", l.descricao)));
+                View esp = espaco(0);
+                esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+                lb.addView(esp);
+                lb.addView(pill("Abrir conta", SURFACE, PRIMARY, v -> {
+                    contaDetalheId = l.id;
+                    mostrar("conta_detalhe");
+                }));
+                c.addView(rolavel(lb));
+            }
+            c.setForeground(ripple(16));
+            c.setOnClickListener(v -> {
+                contaDetalheId = l.id;
+                mostrar("conta_detalhe");
+            });
+            content.addView(c);
+        }
+    }
+
+    private void confirmarStatusContrato(Db.Contrato ct, String status,
+                                         String titulo, String mensagem) {
+        if (barrarSomenteLeitura()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(titulo)
+                .setMessage(ct.titulo + "\n\n" + mensagem)
+                .setPositiveButton("Sim", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
+                    db.definirStatusContrato(ct.id, status);
+                    if ("ativo".equals(status)) db.gerarCobrancasContratos(false);
+                    aviso("ativo".equals(status) ? "Contrato reativado 🔁"
+                            : "pausado".equals(status) ? "Contrato pausado."
+                            : "Contrato encerrado.");
+                    mostrar("contrato_detalhe");
+                })
+                .setNegativeButton("Agora não", null)
+                .show();
+    }
+
+    /** Criar/editar contrato. clientePreSel vem da ficha do cliente. */
+    private void dialogoContrato(Db.Contrato existente, long clientePreSel) {
+        if (barrarSomenteLeitura()) return;
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+
+        form.addView(texto("Cliente *", 13, true, ON_SURFACE_VARIANT));
+        final long[] clienteSel = {existente != null ? existente.clienteId
+                : clientePreSel};
+        SeletorCliente selCliente = montarSeletorCliente(clienteSel[0],
+                id -> clienteSel[0] = id);
+        form.addView(selCliente.view);
+
+        form.addView(texto("O que é o contrato? *", 13, true, ON_SURFACE_VARIANT));
+        EditText titulo = campo("Ex.: Manutenção mensal, mensalidade, revenda de…", false);
+        if (existente != null) titulo.setText(existente.titulo);
+        form.addView(titulo);
+
+        form.addView(texto("Tipo", 13, true, ON_SURFACE_VARIANT));
+        String[] tiposRotulo = {"Serviço", "Produto", "Revenda (preço especial)"};
+        String[] tipos = {"servico", "produto", "revenda"};
+        Spinner spTipo = new Spinner(this);
+        spTipo.setMinimumHeight(dp(48));
+        spTipo.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, tiposRotulo));
+        if (existente != null)
+            spTipo.setSelection("produto".equals(existente.tipo) ? 1
+                    : "revenda".equals(existente.tipo) ? 2 : 0);
+        form.addView(spTipo);
+
+        form.addView(texto("Item do catálogo vinculado (opcional)", 13, true,
+                ON_SURFACE_VARIANT));
+        List<Db.Produto> itens = db.produtosAtivos();
+        List<String> nomesItens = new ArrayList<>();
+        List<Long> idsItens = new ArrayList<>();
+        nomesItens.add("Sem vínculo"); idsItens.add(0L);
+        for (Db.Produto p : itens) {
+            nomesItens.add(p.nome + " — tabela " + brl(p.preco));
+            idsItens.add(p.id);
+        }
+        Spinner spProduto = new Spinner(this);
+        spProduto.setMinimumHeight(dp(48));
+        spProduto.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, nomesItens));
+        if (existente != null && existente.produtoId > 0) {
+            int pos = idsItens.indexOf(existente.produtoId);
+            if (pos >= 0) spProduto.setSelection(pos);
+        }
+        form.addView(spProduto);
+
+        form.addView(texto("Valor combinado com este cliente (R$) *", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText valor = campo("Ex.: 150,00", true);
+        mascaraMoeda(valor);
+        if (existente != null) valor.setText(moedaCampo(existente.valor));
+        form.addView(valor);
+        TextView dicaDesconto = texto("", 12, false, ON_SURFACE_VARIANT);
+        form.addView(dicaDesconto);
+        Runnable atualizarDica = () -> {
+            long pid = idsItens.get(spProduto.getSelectedItemPosition());
+            Db.Produto p = pid > 0 ? db.produtoPorId(pid) : null;
+            double v = lerNumero(valor);
+            if (p == null || p.preco <= 0) { dicaDesconto.setText(""); return; }
+            if (v <= 0) {
+                dicaDesconto.setText("Preço de tabela: " + brl(p.preco)
+                        + ". O valor do contrato pode ser menor (preço de "
+                        + "revendedor) — quem manda é o combinado.");
+                return;
+            }
+            double d = (p.preco - v) / p.preco * 100.0;
+            dicaDesconto.setText("Tabela " + brl(p.preco) + " × contrato "
+                    + brl(v) + (Math.abs(d) < 0.5 ? " — mesmo preço."
+                            : d > 0 ? " — " + pct(d) + " abaixo da tabela."
+                            : " — " + pct(-d) + " acima da tabela."));
+        };
+        spProduto.setOnItemSelectedListener(new android.widget.AdapterView
+                .OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> pai, View v,
+                                       int pos, long id) {
+                long pid = idsItens.get(pos);
+                Db.Produto p = pid > 0 ? db.produtoPorId(pid) : null;
+                if (p != null) {
+                    if (titulo.getText().toString().trim().isEmpty())
+                        titulo.setText(p.nome);
+                    if (lerNumero(valor) <= 0) valor.setText(moedaCampo(p.preco));
+                }
+                atualizarDica.run();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> pai) { }
+        });
+        valor.addTextChangedListener(simples(t -> atualizarDica.run()));
+        atualizarDica.run();
+
+        form.addView(texto("Periodicidade", 13, true, ON_SURFACE_VARIANT));
+        final boolean[] semanal = {existente != null
+                && "semanal".equals(existente.periodicidade)};
+        LinearLayout segPeriodo = segmented(new String[]{"Mensal", "Semanal"},
+                semanal[0] ? 1 : 0, i -> { });
+        // segmented redesenha a tela ao tocar; aqui só marca a escolha
+        for (int i = 0; i < segPeriodo.getChildCount(); i++) {
+            final int idx = i;
+            segPeriodo.getChildAt(i).setOnClickListener(v -> {
+                semanal[0] = idx == 1;
+                for (int j = 0; j < segPeriodo.getChildCount(); j++) {
+                    TextView t = (TextView) segPeriodo.getChildAt(j);
+                    t.setBackground(j == idx ? rounded(Color.WHITE, 999, 0, 0) : null);
+                    t.setTextColor(j == idx ? PRIMARY : ON_SURFACE_VARIANT);
+                }
+            });
+        }
+        form.addView(segPeriodo);
+
+        form.addView(texto("Vencimento", 13, true, ON_SURFACE_VARIANT));
+        LinearLayout linhaVenc = linha();
+        EditText diaMes = campo("Dia do mês (1–31)", true);
+        diaMes.setInputType(InputType.TYPE_CLASS_NUMBER);
+        diaMes.setText(String.valueOf(existente != null
+                && !"semanal".equals(existente.periodicidade)
+                ? existente.diaVencimento : 10));
+        linhaVenc.addView(diaMes, new LinearLayout.LayoutParams(0, -2, 1));
+        Spinner spDiaSemana = new Spinner(this);
+        spDiaSemana.setMinimumHeight(dp(48));
+        String[] diasSemana = {"segunda-feira", "terça-feira", "quarta-feira",
+                "quinta-feira", "sexta-feira", "sábado", "domingo"};
+        spDiaSemana.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, diasSemana));
+        if (existente != null && "semanal".equals(existente.periodicidade))
+            spDiaSemana.setSelection(Math.max(0,
+                    Math.min(6, existente.diaVencimento - 1)));
+        linhaVenc.addView(spDiaSemana, new LinearLayout.LayoutParams(0, -2, 1));
+        form.addView(linhaVenc);
+        form.addView(texto("Mensal usa o dia do mês; semanal usa o dia da semana.",
+                12, false, ON_SURFACE_VARIANT));
+
+        form.addView(texto("Data de início (dd/mm/aaaa) *", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText inicio = campo(formatarData(Db.hoje()), false);
+        inicio.setText(formatarData(existente != null
+                ? existente.dataInicio : Db.hoje()));
+        form.addView(inicio);
+        form.addView(texto("Data de fim (dd/mm/aaaa, vazio = sem fim)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText fim = campo("Sem fim", false);
+        if (existente != null && Contratos.dataIsoValida(existente.dataFim))
+            fim.setText(formatarData(existente.dataFim));
+        form.addView(fim);
+
+        form.addView(texto("Reajuste anual % (opcional, ex.: 5)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText reajuste = campo("0 = sem reajuste", true);
+        if (existente != null && existente.reajustePct > 0)
+            reajuste.setText(String.format(Locale.US, "%.1f",
+                    existente.reajustePct).replace(".0", ""));
+        form.addView(reajuste);
+
+        form.addView(texto("Observações", 13, true, ON_SURFACE_VARIANT));
+        EditText obs = campo("Detalhes do combinado…", false);
+        if (existente != null) obs.setText(existente.observacoes);
+        form.addView(obs);
+        if (existente != null)
+            form.addView(texto("Editar valor/dia vale para as próximas "
+                    + "cobranças; as já geradas não mudam.", 12, false,
+                    ON_SURFACE_VARIANT));
+        else
+            form.addView(texto("Se o início for no passado, as cobranças "
+                    + "desde então são geradas (dá pra dar baixa nas já pagas).",
+                    12, false, ON_SURFACE_VARIANT));
+
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(existente == null ? "Novo contrato" : "Editar contrato")
+                .setView(rolagem)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    if (barrarSomenteLeitura()) return;
+                    if (clienteSel[0] <= 0) {
+                        mostrarErro(erro, "Escolha o cliente do contrato.");
+                        selCliente.busca.requestFocus();
+                        return;
+                    }
+                    String tit = titulo.getText().toString().trim();
+                    if (tit.isEmpty()) {
+                        mostrarErro(erro, "Dê um nome ao contrato "
+                                + "(ex.: Manutenção mensal).");
+                        titulo.requestFocus();
+                        return;
+                    }
+                    double vContrato = lerNumero(valor);
+                    if (vContrato <= 0) {
+                        mostrarErro(erro, "Informe o valor combinado.");
+                        valor.requestFocus();
+                        return;
+                    }
+                    int dia;
+                    if (semanal[0]) {
+                        dia = spDiaSemana.getSelectedItemPosition() + 1;
+                    } else {
+                        try {
+                            dia = Integer.parseInt(
+                                    diaMes.getText().toString().trim());
+                        } catch (Exception e) { dia = 0; }
+                        if (dia < 1 || dia > 31) {
+                            mostrarErro(erro, "Dia de vencimento entre 1 e 31.");
+                            diaMes.requestFocus();
+                            return;
+                        }
+                    }
+                    String inicioIso = parseDataBr(inicio.getText().toString().trim());
+                    if (inicioIso == null) {
+                        mostrarErro(erro, "Data de início no formato dd/mm/aaaa.");
+                        inicio.requestFocus();
+                        return;
+                    }
+                    String fimTxt = fim.getText().toString().trim();
+                    String fimIso = fimTxt.isEmpty() ? "" : parseDataBr(fimTxt);
+                    if (fimIso == null) {
+                        mostrarErro(erro, "Data de fim no formato dd/mm/aaaa "
+                                + "(ou deixe vazio).");
+                        fim.requestFocus();
+                        return;
+                    }
+                    if (!fimIso.isEmpty() && fimIso.compareTo(inicioIso) < 0) {
+                        mostrarErro(erro, "A data de fim é antes do início.");
+                        fim.requestFocus();
+                        return;
+                    }
+                    double reaj = lerNumero(reajuste);
+                    if (reaj < 0 || reaj > 100) {
+                        mostrarErro(erro, "Reajuste entre 0% e 100% ao ano.");
+                        reajuste.requestFocus();
+                        return;
+                    }
+                    Db.Contrato ct = existente == null
+                            ? new Db.Contrato() : existente;
+                    ct.clienteId = clienteSel[0];
+                    ct.produtoId = idsItens.get(spProduto.getSelectedItemPosition());
+                    ct.titulo = tit;
+                    ct.tipo = tipos[spTipo.getSelectedItemPosition()];
+                    ct.valor = vContrato;
+                    ct.periodicidade = semanal[0] ? "semanal" : "mensal";
+                    ct.diaVencimento = dia;
+                    ct.dataInicio = inicioIso;
+                    ct.dataFim = fimIso;
+                    ct.reajustePct = reaj;
+                    ct.observacoes = obs.getText().toString().trim();
+                    if (existente == null) {
+                        ct.status = "ativo";
+                        ct.id = db.addContrato(ct);
+                    } else {
+                        db.atualizarContrato(ct);
+                    }
+                    int n = db.gerarCobrancasContratos(false);
+                    aviso("Contrato salvo 🔁"
+                            + (n > 0 ? " " + n + (n == 1
+                                    ? " cobrança já gerada." : " cobranças já geradas.")
+                                    : ""));
+                    dlg.dismiss();
+                    contratoDetalheId = ct.id;
+                    mostrar("contrato_detalhe");
+                }));
+        dlg.show();
+    }
+
+    /** Modelo simples: aviso visível + compartilhar PDF ou texto. */
+    private void dialogoModeloContrato(Db.Contrato ct) {
+        String textoModelo = textoModeloContrato(ct);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        LinearLayout avisoCard = cardGentil();
+        avisoCard.addView(texto("⚠ Modelo simples — não substitui advogado",
+                15, true, ON_SECONDARY_CONTAINER));
+        avisoCard.addView(texto("Ele deixa o combinado por escrito em linguagem "
+                + "simples. Para valores altos ou situação delicada, peça "
+                + "revisão de um advogado antes de assinar. Confira os dados "
+                + "do cliente na ficha dele antes de enviar.",
+                13, false, ON_SECONDARY_CONTAINER));
+        form.addView(avisoCard);
+        TextView previa = texto(textoModelo, 13, false, ON_SURFACE);
+        previa.setTextIsSelectable(true);
+        previa.setBackground(rounded(SURFACE, 12, OUTLINE_VARIANT, 1));
+        previa.setPadding(dp(12), dp(10), dp(12), dp(10));
+        form.addView(previa);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        new AlertDialog.Builder(this)
+                .setTitle("Modelo de contrato")
+                .setView(rolagem)
+                .setPositiveButton("Compartilhar PDF", (d, w) ->
+                        compartilharModeloContratoPdf(ct, textoModelo))
+                .setNeutralButton("Compartilhar texto", (d, w) ->
+                        compartilharTexto(textoModelo, "Modelo de contrato"))
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private String textoModeloContrato(Db.Contrato ct) {
+        Db.Cliente cl = ct.clienteId > 0 ? db.clientePorId(ct.clienteId) : null;
+        String contato = "";
+        if (cl != null) {
+            if (cl.telefone != null && !cl.telefone.isEmpty()) contato = cl.telefone;
+            if (cl.email != null && !cl.email.isEmpty())
+                contato = contato.isEmpty() ? cl.email
+                        : contato + " • " + cl.email;
+        }
+        return Contratos.modeloTexto(
+                prefs().getString("nome_negocio", "Seu negócio"), "",
+                cl == null ? "" : cl.nome,
+                cl == null || cl.documento == null ? ""
+                        : formatarDocumento(cl.documento),
+                cl == null ? "" : cl.endereco, contato,
+                ct.titulo, ct.tipo, ct.valor, // valor-base; reajuste é cláusula à parte
+                ct.periodicidade, ct.diaVencimento, ct.dataInicio, ct.dataFim,
+                ct.reajustePct, ct.observacoes, Db.hoje());
+    }
+
+    private void compartilharModeloContratoPdf(Db.Contrato ct, String textoModelo) {
+        try {
+            File arquivo = gerarModeloContratoPdf(ct, textoModelo);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("application/pdf");
+            i.putExtra(Intent.EXTRA_STREAM, BackupProvider.uriPara(arquivo));
+            i.putExtra(Intent.EXTRA_SUBJECT, "Contrato simples — " + ct.titulo);
+            i.putExtra(Intent.EXTRA_TEXT,
+                    "Segue o modelo de contrato simples (não substitui advogado).");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "Enviar modelo de contrato"));
+        } catch (Exception e) {
+            aviso("Não consegui gerar o PDF. Use Compartilhar texto.");
+        }
+    }
+
+    /** PDF do modelo com PdfDocument nativo, paginando o texto. */
+    private File gerarModeloContratoPdf(Db.Contrato ct, String textoModelo)
+            throws Exception {
+        android.graphics.pdf.PdfDocument doc =
+                new android.graphics.pdf.PdfDocument();
+        android.graphics.Paint tinta = new android.graphics.Paint();
+        tinta.setAntiAlias(true);
+        tinta.setColor(ON_SURFACE);
+        tinta.setTextSize(13);
+        List<String> linhas = new ArrayList<>();
+        for (String paragrafo : textoModelo.split("\n")) {
+            if (paragrafo.isEmpty()) { linhas.add(""); continue; }
+            linhas.addAll(quebrarTexto(paragrafo, 64));
+        }
+        int porPagina = 42;
+        int paginas = Math.max(1, (linhas.size() + porPagina - 1) / porPagina);
+        for (int pg = 0; pg < paginas; pg++) {
+            android.graphics.pdf.PdfDocument.PageInfo info =
+                    new android.graphics.pdf.PdfDocument.PageInfo
+                            .Builder(595, 842, pg + 1).create();
+            android.graphics.pdf.PdfDocument.Page pagina = doc.startPage(info);
+            android.graphics.Canvas c = pagina.getCanvas();
+            tinta.setColor(PRIMARY);
+            c.drawRect(0, 0, 595, 54, tinta);
+            tinta.setColor(Color.WHITE);
+            tinta.setTextSize(17);
+            tinta.setTypeface(Typeface.DEFAULT_BOLD);
+            c.drawText("Contrato simples — "
+                    + prefs().getString("nome_negocio", "Seu negócio"), 48, 36, tinta);
+            tinta.setColor(ON_SURFACE);
+            tinta.setTextSize(13);
+            tinta.setTypeface(Typeface.DEFAULT);
+            float y = 92;
+            int ini = pg * porPagina;
+            int fimL = Math.min(linhas.size(), ini + porPagina);
+            for (int i = ini; i < fimL; i++) {
+                String linhaTxt = linhas.get(i);
+                boolean tituloLinha = linhaTxt.startsWith("CONTRATO SIMPLES")
+                        || linhaTxt.matches("^[1-6]\\) .*");
+                tinta.setTypeface(tituloLinha
+                        ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                tinta.setColor(linhaTxt.startsWith("⚠")
+                        ? SECONDARY : ON_SURFACE);
+                if (!linhaTxt.isEmpty()) c.drawText(linhaTxt, 48, y, tinta);
+                y += 16;
+            }
+            tinta.setTypeface(Typeface.DEFAULT);
+            tinta.setTextSize(10);
+            tinta.setColor(ON_SURFACE_VARIANT);
+            c.drawText("Modelo simples do Erpocket — não substitui advogado. "
+                    + "Página " + (pg + 1) + "/" + paginas, 48, 812, tinta);
+            doc.finishPage(pagina);
+        }
+        File pasta = new File(getCacheDir(), "backups");
+        if (!pasta.exists()) pasta.mkdirs();
+        File arquivo = new File(pasta, "contrato-" + ct.id + ".pdf");
+        try (FileOutputStream out = new FileOutputStream(arquivo)) {
+            doc.writeTo(out);
+        }
+        doc.close();
+        return arquivo;
     }
 
     // ---------- Fornecedores ----------
@@ -3337,7 +4626,9 @@ public class MainActivity extends Activity {
         }
         String descricao = "Pedido " + Marketplace.nomeOrigem(pm.origem) + " #" + pm.codigo
                 + ": " + resumoItens(itens)
-                + (cliente == null ? "" : " (" + cliente.nome + ")");
+                + (cliente == null ? "" : " (" + cliente.nome + ")")
+                + (pm.taxa > 0 ? " • taxa marketplace " + brl(pm.taxa)
+                        + " já descontada" : "");
         long lancId = db.registrarVendaPedido(cliente == null ? 0 : cliente.id,
                 itens, pm.total, pm.taxa, descricao);
         db.atualizarPedidoMarket(pm.id, "concluido",
@@ -3780,6 +5071,7 @@ public class MainActivity extends Activity {
     private void revalidarPlanoSilencioso() {
         conta.revalidar(new Conta.Callback() {
             public void ok(Conta.Plano p) {
+                gerarCobrancasContratosAoAbrir(); // plano renovado: gera o período
                 // plano confirmado: sincroniza em silêncio (v0.9)
                 if (sync.ligado() && !conta.deveTrocarSenha())
                     sync.sincronizar(false, new Sync.Callback() {
@@ -3862,6 +5154,7 @@ public class MainActivity extends Activity {
                     pilha.clear();
                     if (p.deveTrocarSenha) mostrar("trocar_senha");
                     else {
+                        gerarCobrancasContratosAoAbrir();
                         mostrar("relatorios");
                         if (p.semPlano) aviso("Conta sem plano ativo — "
                                 + "modo somente leitura.");
@@ -3955,6 +5248,7 @@ public class MainActivity extends Activity {
                 public void ok(Conta.Plano p) {
                     aviso("Senha criada! Bem-vindo(a) ao Erpocket ✓");
                     pilha.clear();
+                    gerarCobrancasContratosAoAbrir();
                     mostrar("relatorios");
                 }
                 public void erro(String m) {
@@ -4305,6 +5599,8 @@ public class MainActivity extends Activity {
         ajustes.addView(linhaAjuste("Nome do negócio",
                 prefs().getString("nome_negocio", "Seu negócio"),
                 v -> dialogoNomeNegocio()));
+        ajustes.addView(linhaAjuste("Tipo de negócio", resumoPerfil(),
+                v -> dialogoTipoNegocio()));
         ajustes.addView(linhaAjuste("Meta do mês",
                 brl(prefs().getFloat("meta_mes", 3000f)),
                 v -> dialogoMeta(prefs().getFloat("meta_mes", 3000f))));
@@ -4387,6 +5683,7 @@ public class MainActivity extends Activity {
         avisosCard.addView(interruptorAviso("Pedido novo de marketplace", "aviso_pedidos"));
         avisosCard.addView(interruptorAviso("Cliente com prêmio de fidelidade", "aviso_premio"));
         avisosCard.addView(interruptorAviso("Estoque baixo", "aviso_estoque"));
+        avisosCard.addView(interruptorAviso("Contrato vencendo / renovando", "aviso_contratos"));
         content.addView(avisosCard);
 
         content.addView(espaco(8));
@@ -5611,7 +6908,7 @@ public class MainActivity extends Activity {
         try {
             db.substituirTudo(d.produtos, d.clientes, d.lancamentos, d.pedidos,
                     d.fornecedores, d.historico, d.resgates, d.pedidosMarket,
-                    d.pagamentos);
+                    d.pagamentos, d.contratos);
             // anexos antigos saem; entram só os que vieram no backup
             apagarPasta(pastaAnexos());
             // restaura anexos de nota fiscal que vieram no backup

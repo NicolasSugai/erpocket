@@ -17,6 +17,7 @@ public class Db extends SQLiteOpenHelper {
 
     public static class Produto {
         public long id; public String nome; public double custo, preco; public int estoque;
+        public int estoqueMinimo = 5; // avisa quando chega aqui (v0.10)
         public boolean exemplo; public String tipo = "produto"; // produto | servico
         public boolean arquivado; // fora do catálogo, histórico preservado (v0.5)
         public double margem() { return preco > 0 ? (preco - custo) / preco * 100.0 : 0; }
@@ -65,6 +66,33 @@ public class Db extends SQLiteOpenHelper {
         public boolean pago, exemplo; public long clienteId; public String vencimento;
         public long fornecedorId; public String etapa = "solicitacao";
         public String formaPagamento = "", anexoNome = "";
+        /** Cobrança gerada por contrato recorrente (v0.10): vínculo + competência. */
+        public long contratoId; public String competencia = "";
+        /** Data em que o dinheiro entrou/saiu (baixa). O lucro do mês
+         *  conta por ela: fiado de dezembro recebido em janeiro é de janeiro. */
+        public String dataBaixa = "";
+    }
+    /**
+     * Contrato recorrente (v0.10): serviço/produto/revenda cobrado todo
+     * mês ou toda semana do mesmo cliente. O valor é o preço combinado
+     * com ESTE cliente (revendedor tem preço especial aqui, sem tabela
+     * de preços); produtoId opcional vincula ao catálogo só para
+     * mostrar preço de tabela × preço do contrato.
+     */
+    public static class Contrato {
+        public long id, clienteId, produtoId;
+        public String titulo = "", tipo = "servico"; // servico | produto | revenda
+        public double valor;
+        public String periodicidade = "mensal"; // mensal | semanal
+        public int diaVencimento = 10; // mensal: dia do mês; semanal: 1=seg … 7=dom
+        public String dataInicio = "", dataFim = ""; // dataFim vazio = sem fim
+        public double reajustePct; // anual, 0 = sem reajuste
+        public String status = "ativo"; // ativo | pausado | encerrado
+        public String observacoes = "";
+        /** Reativação após pausa: não gerar vencimentos antes desta data. */
+        public String gerarAPartirDe = "";
+        public boolean exemplo;
+        public boolean ativo() { return "ativo".equals(status); }
     }
     public static class Pedido {
         public long id, produtoId, clienteId; public int qtd; public double total;
@@ -80,19 +108,44 @@ public class Db extends SQLiteOpenHelper {
     /** Id do lançamento criado na última venda (para vincular pedido de marketplace). */
     public long ultimoLancamentoId = 0;
 
-    public Db(Context ctx) { super(ctx, "erpocket.db", null, 7); }
+    public Db(Context ctx) { super(ctx, "erpocket.db", null, 8); }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto', arquivado INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto', arquivado INTEGER DEFAULT 0, estoque_minimo INTEGER DEFAULT 5)");
         db.execSQL("CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, documento TEXT, exemplo INTEGER DEFAULT 0, endereco TEXT DEFAULT '', observacoes TEXT DEFAULT '', email TEXT DEFAULT '')");
-        db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, categoria TEXT, descricao TEXT, valor REAL, data TEXT, pago INTEGER DEFAULT 1, exemplo INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, vencimento TEXT, fornecedor_id INTEGER DEFAULT 0, etapa TEXT DEFAULT 'solicitacao', forma_pagamento TEXT DEFAULT '', anexo_nome TEXT DEFAULT '')");
+        db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, categoria TEXT, descricao TEXT, valor REAL, data TEXT, pago INTEGER DEFAULT 1, exemplo INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, vencimento TEXT, fornecedor_id INTEGER DEFAULT 0, etapa TEXT DEFAULT 'solicitacao', forma_pagamento TEXT DEFAULT '', anexo_nome TEXT DEFAULT '', contrato_id INTEGER DEFAULT 0, competencia TEXT DEFAULT '', data_baixa TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE pedidos(id INTEGER PRIMARY KEY AUTOINCREMENT, produto_id INTEGER, cliente_id INTEGER, qtd INTEGER, total REAL, data TEXT, exemplo INTEGER DEFAULT 0, grupo TEXT DEFAULT '')");
         criarTabelasV3(db);
         criarTabelasV6(db);
-        criarSyncV7(db);
+        criarTabelasV8(db);
+        criarSync(db);
     }
     private void criarTabelasV6(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS pagamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, lancamento_id INTEGER DEFAULT 0, pedido_market_id INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, tipo TEXT DEFAULT '', codigo TEXT DEFAULT '', valor REAL DEFAULT 0, status TEXT DEFAULT 'aguardando', data_criacao TEXT DEFAULT '', data_confirmacao TEXT DEFAULT '', comprovante_nome TEXT DEFAULT '', txid TEXT DEFAULT '')");
+    }
+    /** v0.10: contratos recorrentes + vínculo contrato/competência no lançamento. */
+    private void criarTabelasV8(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS contratos(id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + " cliente_id INTEGER DEFAULT 0, produto_id INTEGER DEFAULT 0,"
+                + " titulo TEXT DEFAULT '', tipo TEXT DEFAULT 'servico', valor REAL DEFAULT 0,"
+                + " periodicidade TEXT DEFAULT 'mensal', dia_vencimento INTEGER DEFAULT 10,"
+                + " data_inicio TEXT DEFAULT '', data_fim TEXT DEFAULT '',"
+                + " reajuste_pct REAL DEFAULT 0, status TEXT DEFAULT 'ativo',"
+                + " observacoes TEXT DEFAULT '', gerar_a_partir_de TEXT DEFAULT '',"
+                + " exemplo INTEGER DEFAULT 0)");
+        addColuna(db, "lancamentos", "contrato_id", "INTEGER DEFAULT 0");
+        addColuna(db, "lancamentos", "competencia", "TEXT DEFAULT ''");
+        addColuna(db, "lancamentos", "data_baixa", "TEXT DEFAULT ''");
+        addColuna(db, "produtos", "estoque_minimo", "INTEGER DEFAULT 5");
+        // histórico preservado: quem já estava pago entra com baixa na
+        // data do lançamento (o mês do lucro não muda retroativamente)
+        db.execSQL("UPDATE lancamentos SET data_baixa=data"
+                + " WHERE pago=1 AND (data_baixa IS NULL OR data_baixa='')");
+        // a mesma competência do mesmo contrato nunca entra duas vezes,
+        // nem se a geração rodar em dois aparelhos ao mesmo tempo
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_lanc_contrato_competencia"
+                + " ON lancamentos(contrato_id, competencia)"
+                + " WHERE contrato_id>0 AND competencia<>''");
     }
     private void criarTabelasV3(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS fornecedores(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, contato TEXT, documento TEXT, exemplo INTEGER DEFAULT 0, chave_pix TEXT DEFAULT '')");
@@ -134,12 +187,17 @@ public class Db extends SQLiteOpenHelper {
             addColuna(db, "fornecedores", "chave_pix", "TEXT DEFAULT ''");
             criarTabelasV6(db);
         }
-        if (o < 7) criarSyncV7(db);
+        if (o < 8) {
+            // v0.10: contratos recorrentes (só adiciona; sync ganha a
+            // tabela nova com o mesmo padrão uuid/triggers)
+            criarTabelasV8(db);
+            criarSync(db);
+        }
     }
 
     /** Tabelas que sincronizam com a nuvem (v0.9). */
     public static final String[] TABELAS_SYNC = {"produtos", "clientes",
-            "fornecedores", "lancamentos", "pedidos", "pedidos_market",
+            "fornecedores", "contratos", "lancamentos", "pedidos", "pedidos_market",
             "etapas_historico", "fidelidade_resgates", "pagamentos"};
 
     /**
@@ -152,7 +210,12 @@ public class Db extends SQLiteOpenHelper {
      * Migração: registros existentes ganham uuid e dirty=1 (sobem no
      * primeiro sync; legacy_id = id local vai junto).
      */
-    private void criarSyncV7(SQLiteDatabase db) {
+    /**
+     * Idempotente: pode rodar de novo numa migração posterior (v8) —
+     * colunas existentes ficam, uuids existentes ficam, triggers são
+     * recriados iguais e a tabela nova (contratos) entra no padrão.
+     */
+    private void criarSync(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(chave TEXT PRIMARY KEY, valor TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE IF NOT EXISTS sync_tombstones(tabela TEXT, uuid TEXT,"
                 + " deleted_ms INTEGER, PRIMARY KEY(tabela, uuid))");
@@ -258,6 +321,19 @@ public class Db extends SQLiteOpenHelper {
         addLanc(db, "despesa", "Fornecedor", "Compra de camisetas", 180.0, diasAtras(5), true, 0, null, true);
         addLanc(db, "despesa", "Transporte", "Entregas da semana", 35.0, hoje(), false, 0, deslocarDias(hoje(), 3), true);
         addLanc(db, "receita", "Vendas", "Encomenda boné (a receber)", 69.80, hoje(), false, maria, hoje(), true);
+        // contrato recorrente de exemplo: cobrança nasce sozinha perto do vencimento
+        ContentValues ct = new ContentValues();
+        ct.put("cliente_id", maria); ct.put("produto_id", 0);
+        ct.put("titulo", "Manutenção mensal (exemplo)");
+        ct.put("tipo", "servico"); ct.put("valor", 99.90);
+        ct.put("periodicidade", "mensal");
+        ct.put("dia_vencimento",
+                Integer.parseInt(deslocarDias(hoje(), 7).substring(8, 10)));
+        ct.put("data_inicio", hoje()); ct.put("data_fim", "");
+        ct.put("reajuste_pct", 0); ct.put("status", "ativo");
+        ct.put("observacoes", "Exemplo: apague os dados de exemplo quando quiser.");
+        ct.put("gerar_a_partir_de", ""); ct.put("exemplo", 1);
+        db.insert("contratos", null, ct);
     }
 
     public void apagarExemplos() {
@@ -273,6 +349,14 @@ public class Db extends SQLiteOpenHelper {
                 + " (SELECT id FROM clientes WHERE exemplo=1)");
         db.execSQL("DELETE FROM pagamentos WHERE lancamento_id IN"
                 + " (SELECT id FROM lancamentos WHERE exemplo=1)");
+        db.execSQL("UPDATE lancamentos SET contrato_id=0, competencia=''"
+                + " WHERE exemplo=0 AND contrato_id IN"
+                + " (SELECT id FROM contratos WHERE exemplo=1)");
+        db.execSQL("UPDATE contratos SET cliente_id=0 WHERE exemplo=0 AND cliente_id IN"
+                + " (SELECT id FROM clientes WHERE exemplo=1)");
+        db.execSQL("UPDATE contratos SET produto_id=0 WHERE exemplo=0 AND produto_id IN"
+                + " (SELECT id FROM produtos WHERE exemplo=1)");
+        db.delete("contratos", "exemplo=1", null);
         db.delete("produtos", "exemplo=1", null);
         db.delete("clientes", "exemplo=1", null);
         db.delete("lancamentos", "exemplo=1", null);
@@ -317,6 +401,7 @@ public class Db extends SQLiteOpenHelper {
         v.put("cliente_id", clienteId);
         if (vencimento != null) v.put("vencimento", vencimento);
         v.put("etapa", pago ? "concluido" : "solicitacao");
+        v.put("data_baixa", pago ? data : "");
         long id = db.insert("lancamentos", null, v);
         registrarEtapa(db, id, pago ? "concluido" : "solicitacao");
         return id;
@@ -343,6 +428,8 @@ public class Db extends SQLiteOpenHelper {
             if (ti >= 0 && !c.isNull(ti)) p.tipo = c.getString(ti);
             int ai = c.getColumnIndex("arquivado");
             if (ai >= 0 && !c.isNull(ai)) p.arquivado = c.getInt(ai) == 1;
+            int emi = c.getColumnIndex("estoque_minimo");
+            if (emi >= 0 && !c.isNull(emi)) p.estoqueMinimo = c.getInt(emi);
             out.add(p);
         }
         c.close(); return out;
@@ -409,6 +496,12 @@ public class Db extends SQLiteOpenHelper {
             if (fp >= 0 && !c.isNull(fp)) l.formaPagamento = c.getString(fp);
             int an = c.getColumnIndex("anexo_nome");
             if (an >= 0 && !c.isNull(an)) l.anexoNome = c.getString(an);
+            int cti = c.getColumnIndex("contrato_id");
+            if (cti >= 0 && !c.isNull(cti)) l.contratoId = c.getLong(cti);
+            int cpi = c.getColumnIndex("competencia");
+            if (cpi >= 0 && !c.isNull(cpi)) l.competencia = c.getString(cpi);
+            int dbi = c.getColumnIndex("data_baixa");
+            if (dbi >= 0 && !c.isNull(dbi)) l.dataBaixa = c.getString(dbi);
             out.add(l);
         }
         c.close(); return out;
@@ -455,6 +548,14 @@ public class Db extends SQLiteOpenHelper {
                                List<Fornecedor> fornecedores, List<EtapaHistorico> historico,
                                List<Resgate> resgates, List<PedidoMarket> pedidosMarket,
                                List<Pagamento> pagamentos) {
+        substituirTudo(produtos, clientes, lancamentos, pedidos, fornecedores,
+                historico, resgates, pedidosMarket, pagamentos, new ArrayList<>());
+    }
+    public void substituirTudo(List<Produto> produtos, List<Cliente> clientes,
+                               List<Lancamento> lancamentos, List<Pedido> pedidos,
+                               List<Fornecedor> fornecedores, List<EtapaHistorico> historico,
+                               List<Resgate> resgates, List<PedidoMarket> pedidosMarket,
+                               List<Pagamento> pagamentos, List<Contrato> contratos) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -465,6 +566,7 @@ public class Db extends SQLiteOpenHelper {
             db.insertWithOnConflict("sync_meta", null, sup,
                     SQLiteDatabase.CONFLICT_REPLACE);
             db.delete("pagamentos", null, null);
+            db.delete("contratos", null, null);
             db.delete("pedidos_market", null, null);
             db.delete("fidelidade_resgates", null, null);
             db.delete("etapas_historico", null, null);
@@ -478,6 +580,7 @@ public class Db extends SQLiteOpenHelper {
                 if (p.id > 0) v.put("id", p.id);
                 v.put("nome", p.nome); v.put("custo", p.custo); v.put("preco", p.preco);
                 v.put("estoque", p.estoque); v.put("tipo", p.tipo);
+                v.put("estoque_minimo", p.estoqueMinimo);
                 v.put("arquivado", p.arquivado ? 1 : 0);
                 v.put("exemplo", p.exemplo ? 1 : 0);
                 if (db.insertOrThrow("produtos", null, v) < 0)
@@ -506,6 +609,9 @@ public class Db extends SQLiteOpenHelper {
                         ? (l.pago ? "concluido" : "solicitacao") : l.etapa);
                 v.put("forma_pagamento", l.formaPagamento == null ? "" : l.formaPagamento);
                 v.put("anexo_nome", l.anexoNome == null ? "" : l.anexoNome);
+                v.put("contrato_id", l.contratoId);
+                v.put("competencia", l.competencia == null ? "" : l.competencia);
+                v.put("data_baixa", l.dataBaixa == null ? "" : l.dataBaixa);
                 db.insertOrThrow("lancamentos", null, v);
             }
             for (Pedido p : pedidos) {
@@ -567,6 +673,24 @@ public class Db extends SQLiteOpenHelper {
                 v.put("comprovante_nome", pg.comprovanteNome == null ? "" : pg.comprovanteNome);
                 v.put("txid", pg.txid == null ? "" : pg.txid);
                 db.insertOrThrow("pagamentos", null, v);
+            }
+            for (Contrato ct : contratos) {
+                ContentValues v = new ContentValues();
+                if (ct.id > 0) v.put("id", ct.id);
+                v.put("cliente_id", ct.clienteId); v.put("produto_id", ct.produtoId);
+                v.put("titulo", ct.titulo == null ? "" : ct.titulo);
+                v.put("tipo", ct.tipo == null ? "servico" : ct.tipo);
+                v.put("valor", ct.valor);
+                v.put("periodicidade", ct.periodicidade == null ? "mensal" : ct.periodicidade);
+                v.put("dia_vencimento", ct.diaVencimento);
+                v.put("data_inicio", ct.dataInicio == null ? "" : ct.dataInicio);
+                v.put("data_fim", ct.dataFim == null ? "" : ct.dataFim);
+                v.put("reajuste_pct", ct.reajustePct);
+                v.put("status", ct.status == null ? "ativo" : ct.status);
+                v.put("observacoes", ct.observacoes == null ? "" : ct.observacoes);
+                v.put("gerar_a_partir_de", ct.gerarAPartirDe == null ? "" : ct.gerarAPartirDe);
+                v.put("exemplo", ct.exemplo ? 1 : 0);
+                db.insertOrThrow("contratos", null, v);
             }
             ContentValues sup2 = new ContentValues();
             sup2.put("chave", "suprimir"); sup2.put("valor", "");
@@ -633,12 +757,14 @@ public class Db extends SQLiteOpenHelper {
 
     public void marcarPago(long id) {
         ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
+        v.put("data_baixa", hoje());
         getWritableDatabase().update("lancamentos", v, "id=?", new String[]{String.valueOf(id)});
         registrarEtapa(getWritableDatabase(), id, "concluido");
     }
     /** Dar baixa: marca como recebidos todos os lançamentos em aberto do cliente. */
     public void darBaixaCliente(long clienteId) {
         ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
+        v.put("data_baixa", hoje());
         getWritableDatabase().update("lancamentos", v,
                 "cliente_id=? AND tipo='receita' AND pago=0", new String[]{String.valueOf(clienteId)});
     }
@@ -665,6 +791,7 @@ public class Db extends SQLiteOpenHelper {
     }
     public void darBaixaSemCliente() {
         ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
+        v.put("data_baixa", hoje());
         getWritableDatabase().update("lancamentos", v,
                 "(cliente_id IS NULL OR cliente_id=0) AND tipo='receita' AND pago=0", null);
     }
@@ -677,19 +804,38 @@ public class Db extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().rawQuery(sql, args);
         c.moveToFirst(); int v = c.getInt(0); c.close(); return v;
     }
-    public double receitasMes() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=1 AND data LIKE ?", mesAtual() + "%"); }
-    public double despesasMes() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='despesa' AND pago=1 AND data LIKE ?", mesAtual() + "%"); }
-    public double vendasHoje() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=1 AND data=?", hoje()); }
+    /** Data que conta pro caixa: a da baixa (fallback: a do lançamento). */
+    private static final String DATA_CAIXA = "COALESCE(NULLIF(data_baixa,''), data)";
+    public double receitasMes() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=1 AND " + DATA_CAIXA + " LIKE ?", mesAtual() + "%"); }
+    public double despesasMes() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='despesa' AND pago=1 AND " + DATA_CAIXA + " LIKE ?", mesAtual() + "%"); }
+    public double vendasHoje() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=1 AND " + DATA_CAIXA + "=?", hoje()); }
+    /** DAS já pago neste mês (categoria Impostos/DAS), pra reserva do MEI. */
+    public double dasPagoMes() {
+        return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='despesa'"
+                + " AND pago=1 AND categoria='Impostos/DAS' AND " + DATA_CAIXA
+                + " LIKE ?", mesAtual() + "%");
+    }
+    /** Taxas de marketplace já descontadas das vendas concluídas do período. */
+    public double taxasMarketplacePeriodo(String inicio, String fim) {
+        return soma("SELECT SUM(pm.taxa) FROM pedidos_market pm"
+                + " JOIN lancamentos l ON l.id=pm.lancamento_id"
+                + " WHERE pm.status='concluido' AND l.pago=1"
+                + " AND COALESCE(NULLIF(l.data_baixa,''), l.data)>=?"
+                + " AND COALESCE(NULLIF(l.data_baixa,''), l.data)<=?",
+                inicio, fim);
+    }
     public double aReceber() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=0"); }
     public double aPagar() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='despesa' AND pago=0"); }
     public double faturamentoAno() { return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND data LIKE ?", anoAtual() + "%"); }
 
     // ---- período (Relatórios: Hoje / 7 dias / Este mês) ----
     public double somaPeriodo(String tipo, String inicio, String fim) {
-        return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo=? AND pago=1 AND data>=? AND data<=?", tipo, inicio, fim);
+        return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo=? AND pago=1 AND "
+                + DATA_CAIXA + ">=? AND " + DATA_CAIXA + "<=?", tipo, inicio, fim);
     }
     public int vendasPeriodo(String inicio, String fim) {
-        return conta("SELECT COUNT(*) FROM lancamentos WHERE tipo='receita' AND pago=1 AND data>=? AND data<=?", inicio, fim);
+        return conta("SELECT COUNT(*) FROM lancamentos WHERE tipo='receita' AND pago=1 AND "
+                + DATA_CAIXA + ">=? AND " + DATA_CAIXA + "<=?", inicio, fim);
     }
     public int clientesEmAberto() {
         return conta("SELECT COUNT(DISTINCT cliente_id) FROM lancamentos WHERE tipo='receita' AND pago=0 AND cliente_id>0");
@@ -735,6 +881,7 @@ public class Db extends SQLiteOpenHelper {
         ContentValues v = new ContentValues(); v.put("cliente_id", 0);
         db.update("lancamentos", v, "cliente_id=?", new String[]{String.valueOf(id)});
         db.update("pedidos", v, "cliente_id=?", new String[]{String.valueOf(id)});
+        db.update("contratos", v, "cliente_id=?", new String[]{String.valueOf(id)});
         db.delete("clientes", "id=?", new String[]{String.valueOf(id)});
     }
     public Cliente clientePorId(long id) {
@@ -833,7 +980,7 @@ public class Db extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues v = new ContentValues();
         v.put("etapa", novaEtapa);
-        if ("concluido".equals(novaEtapa)) v.put("pago", 1);
+        if ("concluido".equals(novaEtapa)) { v.put("pago", 1); v.put("data_baixa", hoje()); }
         db.update("lancamentos", v, "id=?", new String[]{String.valueOf(lancamentoId)});
         registrarEtapa(db, lancamentoId, novaEtapa);
     }
@@ -951,10 +1098,65 @@ public class Db extends SQLiteOpenHelper {
     // ---------- v0.5: editar/arquivar/excluir item ----------
     public void atualizarProdutoCompleto(long id, String nome, double custo, double preco,
                                          int estoque, String tipo) {
+        Produto atual = produtoPorId(id);
+        atualizarProdutoCompleto(id, nome, custo, preco, estoque, tipo,
+                atual == null ? 5 : atual.estoqueMinimo);
+    }
+    public void atualizarProdutoCompleto(long id, String nome, double custo, double preco,
+                                         int estoque, String tipo, int estoqueMinimo) {
         ContentValues v = new ContentValues();
         v.put("nome", nome); v.put("custo", custo); v.put("preco", preco);
         v.put("estoque", estoque); v.put("tipo", tipo);
+        v.put("estoque_minimo", Math.max(0, estoqueMinimo));
         getWritableDatabase().update("produtos", v, "id=?", new String[]{String.valueOf(id)});
+    }
+    public void definirEstoqueMinimo(long id, int minimo) {
+        ContentValues v = new ContentValues();
+        v.put("estoque_minimo", Math.max(0, minimo));
+        getWritableDatabase().update("produtos", v, "id=?",
+                new String[]{String.valueOf(id)});
+    }
+
+    // ---------- v0.10: editar/excluir lançamento ----------
+    /**
+     * Edição completa do lançamento (descrição, valor, categoria, datas,
+     * pago/aberto). Não mexe em estoque, pedido nem fidelidade — quem
+     * corrige venda antiga ajusta o estoque no Catálogo se precisar.
+     * Pago sem data de baixa assume hoje; reabrir limpa a baixa e volta
+     * a etapa para o início do fluxo.
+     */
+    public void atualizarLancamento(Lancamento l) {
+        ContentValues v = new ContentValues();
+        v.put("descricao", l.descricao == null ? "" : l.descricao.trim());
+        v.put("categoria", l.categoria == null ? "" : l.categoria.trim());
+        v.put("valor", l.valor);
+        v.put("data", l.data);
+        v.put("pago", l.pago ? 1 : 0);
+        if (l.vencimento == null || l.vencimento.isEmpty()) v.putNull("vencimento");
+        else v.put("vencimento", l.vencimento);
+        v.put("data_baixa", l.pago
+                ? (l.dataBaixa == null || l.dataBaixa.isEmpty() ? hoje() : l.dataBaixa)
+                : "");
+        v.put("etapa", l.pago ? "concluido"
+                : ("concluido".equals(l.etapa) ? "solicitacao" : l.etapa));
+        getWritableDatabase().update("lancamentos", v, "id=?",
+                new String[]{String.valueOf(l.id)});
+    }
+    /**
+     * Exclui o lançamento com seu histórico de etapas e cobranças Pix
+     * vinculadas. Pedido de marketplace que apontava pra ele perde o
+     * vínculo (o pedido fica). Cobrança de contrato excluída pode ser
+     * gerada de novo pela competência (a tela avisa).
+     */
+    public void excluirLancamento(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.delete("pagamentos", "lancamento_id=?", new String[]{String.valueOf(id)});
+        db.delete("etapas_historico", "lancamento_id=?",
+                new String[]{String.valueOf(id)});
+        ContentValues v = new ContentValues(); v.put("lancamento_id", 0);
+        db.update("pedidos_market", v, "lancamento_id=?",
+                new String[]{String.valueOf(id)});
+        db.delete("lancamentos", "id=?", new String[]{String.valueOf(id)});
     }
     public void arquivarProduto(long id, boolean arquivar) {
         ContentValues v = new ContentValues();
@@ -970,6 +1172,7 @@ public class Db extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues v = new ContentValues(); v.put("produto_id", 0);
         db.update("pedidos", v, "produto_id=?", new String[]{String.valueOf(id)});
+        db.update("contratos", v, "produto_id=?", new String[]{String.valueOf(id)});
         db.delete("produtos", "id=?", new String[]{String.valueOf(id)});
     }
     public Produto produtoPorId(long id) {
@@ -1018,7 +1221,7 @@ public class Db extends SQLiteOpenHelper {
             db.insertWithOnConflict("sync_meta", null, sup,
                     SQLiteDatabase.CONFLICT_REPLACE);
             for (String t : new String[]{"pagamentos", "pedidos_market", "fidelidade_resgates",
-                    "etapas_historico", "pedidos", "lancamentos", "clientes",
+                    "etapas_historico", "pedidos", "lancamentos", "contratos", "clientes",
                     "fornecedores", "produtos"})
                 db.delete(t, null, null);
             db.execSQL("DELETE FROM sqlite_sequence");
@@ -1114,6 +1317,185 @@ public class Db extends SQLiteOpenHelper {
         v.put("status", "cancelado");
         getWritableDatabase().update("pagamentos", v, "id=?",
                 new String[]{String.valueOf(id)});
+    }
+
+
+    // ---------- v0.10: contratos recorrentes ----------
+    public List<Contrato> contratos() {
+        List<Contrato> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("contratos", null, null, null,
+                null, null, "status='encerrado', status='pausado', titulo");
+        while (c.moveToNext()) {
+            Contrato ct = new Contrato();
+            ct.id = c.getLong(c.getColumnIndexOrThrow("id"));
+            ct.clienteId = c.getLong(c.getColumnIndexOrThrow("cliente_id"));
+            ct.produtoId = c.getLong(c.getColumnIndexOrThrow("produto_id"));
+            ct.titulo = textoColuna(c, "titulo");
+            ct.tipo = textoColuna(c, "tipo");
+            if (ct.tipo.isEmpty()) ct.tipo = "servico";
+            ct.valor = c.getDouble(c.getColumnIndexOrThrow("valor"));
+            ct.periodicidade = textoColuna(c, "periodicidade");
+            if (ct.periodicidade.isEmpty()) ct.periodicidade = "mensal";
+            ct.diaVencimento = c.getInt(c.getColumnIndexOrThrow("dia_vencimento"));
+            ct.dataInicio = textoColuna(c, "data_inicio");
+            ct.dataFim = textoColuna(c, "data_fim");
+            ct.reajustePct = c.getDouble(c.getColumnIndexOrThrow("reajuste_pct"));
+            ct.status = textoColuna(c, "status");
+            if (ct.status.isEmpty()) ct.status = "ativo";
+            ct.observacoes = textoColuna(c, "observacoes");
+            ct.gerarAPartirDe = textoColuna(c, "gerar_a_partir_de");
+            ct.exemplo = c.getInt(c.getColumnIndexOrThrow("exemplo")) == 1;
+            out.add(ct);
+        }
+        c.close(); return out;
+    }
+    private static String textoColuna(Cursor c, String coluna) {
+        int i = c.getColumnIndex(coluna);
+        return i < 0 || c.isNull(i) ? "" : c.getString(i);
+    }
+    public Contrato contratoPorId(long id) {
+        for (Contrato ct : contratos()) if (ct.id == id) return ct;
+        return null;
+    }
+    public List<Contrato> contratosDoCliente(long clienteId) {
+        List<Contrato> out = new ArrayList<>();
+        for (Contrato ct : contratos()) if (ct.clienteId == clienteId) out.add(ct);
+        return out;
+    }
+    private ContentValues valoresContrato(Contrato ct) {
+        ContentValues v = new ContentValues();
+        v.put("cliente_id", ct.clienteId); v.put("produto_id", ct.produtoId);
+        v.put("titulo", ct.titulo == null ? "" : ct.titulo.trim());
+        v.put("tipo", ct.tipo == null ? "servico" : ct.tipo);
+        v.put("valor", ct.valor);
+        v.put("periodicidade", ct.periodicidade == null ? "mensal" : ct.periodicidade);
+        v.put("dia_vencimento", ct.diaVencimento);
+        v.put("data_inicio", ct.dataInicio == null ? "" : ct.dataInicio);
+        v.put("data_fim", ct.dataFim == null ? "" : ct.dataFim);
+        v.put("reajuste_pct", ct.reajustePct);
+        v.put("status", ct.status == null ? "ativo" : ct.status);
+        v.put("observacoes", ct.observacoes == null ? "" : ct.observacoes);
+        v.put("gerar_a_partir_de", ct.gerarAPartirDe == null ? "" : ct.gerarAPartirDe);
+        v.put("exemplo", ct.exemplo ? 1 : 0);
+        return v;
+    }
+    public long addContrato(Contrato ct) {
+        return getWritableDatabase().insert("contratos", null, valoresContrato(ct));
+    }
+    public void atualizarContrato(Contrato ct) {
+        getWritableDatabase().update("contratos", valoresContrato(ct),
+                "id=?", new String[]{String.valueOf(ct.id)});
+    }
+    /**
+     * Pausar/encerrar/reativar. Reativar marca gerar_a_partir_de=hoje:
+     * o período pausado NÃO vira cobrança retroativa. Cobranças já
+     * geradas e em aberto continuam devidas em qualquer status.
+     */
+    public void definirStatusContrato(long id, String status) {
+        ContentValues v = new ContentValues();
+        v.put("status", status);
+        if ("ativo".equals(status)) v.put("gerar_a_partir_de", hoje());
+        getWritableDatabase().update("contratos", v, "id=?",
+                new String[]{String.valueOf(id)});
+    }
+    /** Cobranças já geradas do contrato, da mais antiga pra mais nova. */
+    public List<Lancamento> cobrancasDoContrato(long contratoId) {
+        List<Lancamento> out = new ArrayList<>();
+        for (Lancamento l : lancamentos()) if (l.contratoId == contratoId) out.add(l);
+        out.sort((a, b) -> {
+            String va = a.vencimento == null ? a.data : a.vencimento;
+            String vb = b.vencimento == null ? b.data : b.vencimento;
+            int r = va.compareTo(vb);
+            return r != 0 ? r : Long.compare(a.id, b.id);
+        });
+        return out;
+    }
+    /** Inadimplente = cobrança do contrato vencida e não paga. */
+    public double atrasadoContrato(long contratoId) {
+        return soma("SELECT SUM(valor) FROM lancamentos WHERE contrato_id=?"
+                + " AND tipo='receita' AND pago=0 AND vencimento IS NOT NULL"
+                + " AND vencimento<?", String.valueOf(contratoId), hoje());
+    }
+    public boolean contratoInadimplente(long contratoId) {
+        return atrasadoContrato(contratoId) > 0;
+    }
+    public String proximoVencimentoContrato(Contrato ct) {
+        return Contratos.proximoVencimento(ct.periodicidade, ct.diaVencimento,
+                ct.dataInicio, ct.dataFim, hoje());
+    }
+    /** Valor que vale hoje (base + reajustes de aniversário já passados). */
+    public double valorAtualContrato(Contrato ct) {
+        String prox = proximoVencimentoContrato(ct);
+        return Contratos.valorNaData(ct.valor, ct.reajustePct, ct.dataInicio,
+                prox == null ? hoje() : prox);
+    }
+
+    /**
+     * Gera as cobranças devidas de todos os contratos ativos, sem
+     * duplicar competência (índice único contrato+competência).
+     * Automático (abrir app/madrugada): vencimentos até hoje+7 dias —
+     * a próxima cobrança aparece um pouco antes de vencer, sem encher
+     * o "a receber" com meses futuros. Botão "gerar cobranças do mês"
+     * (incluirMesCorrente): mensal gera também a competência deste mês
+     * mesmo se o vencimento ainda está longe; semanal, a da semana.
+     * Retorna quantas cobranças novas nasceram.
+     */
+    public int gerarCobrancasContratos(boolean incluirMesCorrente) {
+        String hoje = hoje();
+        int geradas = 0;
+        for (Contrato ct : contratos()) {
+            if (!ct.ativo()) continue;
+            String limite = incluirMesCorrente && "mensal".equals(ct.periodicidade)
+                    ? Contratos.fimDoMes(hoje) : deslocarDias(hoje, 7);
+            geradas += gerarCobrancasContrato(ct, limite);
+        }
+        return geradas;
+    }
+    public int gerarCobrancasContrato(Contrato ct, String limiteIso) {
+        if (ct == null || !ct.ativo()) return 0;
+        SQLiteDatabase db = getWritableDatabase();
+        String uuidContrato = null;
+        Cursor cu = db.rawQuery("SELECT uuid FROM contratos WHERE id=?",
+                new String[]{String.valueOf(ct.id)});
+        if (cu.moveToFirst() && !cu.isNull(0)) uuidContrato = cu.getString(0);
+        cu.close();
+        int geradas = 0;
+        for (Contratos.Prevista pr : Contratos.previstas(ct.periodicidade,
+                ct.diaVencimento, ct.dataInicio, ct.dataFim, ct.gerarAPartirDe,
+                ct.valor, ct.reajustePct, limiteIso)) {
+            ContentValues v = new ContentValues();
+            v.put("tipo", "receita"); v.put("categoria", "Contratos");
+            v.put("descricao", "Contrato: " + ct.titulo + " • "
+                    + Contratos.competenciaBonita(pr.competencia));
+            v.put("valor", pr.valor); v.put("data", hoje());
+            v.put("pago", 0); v.put("exemplo", ct.exemplo ? 1 : 0);
+            v.put("cliente_id", ct.clienteId); v.put("vencimento", pr.vencimento);
+            v.put("fornecedor_id", 0); v.put("etapa", "solicitacao");
+            v.put("forma_pagamento", ""); v.put("anexo_nome", "");
+            v.put("contrato_id", ct.id); v.put("competencia", pr.competencia);
+            if (uuidContrato != null && !uuidContrato.isEmpty()) {
+                // uuid determinístico: se outro aparelho gerar a mesma
+                // competência, é o MESMO registro no sync (não duplica)
+                String uuid = java.util.UUID.nameUUIDFromBytes(
+                        ("erpocket-contrato:" + uuidContrato + ":" + pr.competencia)
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        .toString();
+                v.put("uuid", uuid);
+                v.put("sync_updated", System.currentTimeMillis());
+                v.put("sync_dirty", 1);
+                // cobrança apagada antes e gerada de novo: a exclusão
+                // antiga não pode apagar a nova no próximo sync
+                db.delete("sync_tombstones", "tabela='lancamentos' AND uuid=?",
+                        new String[]{uuid});
+            }
+            long id = db.insertWithOnConflict("lancamentos", null, v,
+                    SQLiteDatabase.CONFLICT_IGNORE);
+            if (id > 0) {
+                registrarEtapa(db, id, "solicitacao");
+                geradas++;
+            }
+        }
+        return geradas;
     }
 
     /** Contagens para o aviso do reset: [itens, clientes, lançamentos, pedidos]. */

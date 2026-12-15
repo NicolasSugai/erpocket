@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.10.0] - 2026-12-15
+
+No app (código publicado; release/APK sai após teste no aparelho):
+
+- **Contratos recorrentes**: mensal ou semanal, com dia de
+  vencimento, data de início/fim, pausa sem gerar cobrança do
+  período pausado e reajuste anual opcional. Cada vencimento vira
+  uma conta a receber ligada ao contrato e à competência, com
+  aviso de vencimento/renovação e modelo de contrato simples.
+  Sincroniza e entra no backup (formato 6; backup antigo importa
+  normal)
+- **Tipo de negócio**: porte (autônomo, MEI, ME, EPP) e atividades
+  (revendedor, serviços, loja física, online) ajustam só os
+  destaques do app — nada fica bloqueado, muda quando quiser
+- **Editar lançamento**: corrigir valor, data e **data de baixa**
+  sem apagar e refazer; o caixa do mês passa a contar pela data
+  em que o dinheiro de fato entrou/saiu
+
+Pronto no servidor, **ainda não no ar** (aguardando deploy/cadastro
+— não é recurso disponível hoje):
+
+- **API** (`docs/API.md`, `supabase/supabase-api-v10.sql`,
+  `supabase/functions/api` + `webhook-dispatcher`): código e
+  documentação prontos, falta rodar o SQL, publicar as funções e
+  testar antes de prometer a qualquer usuário
+- **Marketplaces** Mercado Livre + Shopee (`docs/MARKETPLACES.md`,
+  `supabase/supabase-marketplaces-v10.sql`, funções
+  `marketplace-*`): base pronta e desligada; falta cadastro de
+  desenvolvedor nas plataformas, secrets e teste com conta real.
+  Importação manual continua sendo o caminho oficial
+- **Aprovação de acesso** (`docs/APROVACAO-AUTOMATICA.md`,
+  `supabase/supabase-aprovacao-v10.sql`, `docs/admin.html`, função
+  `aprovar-acesso`): painel e função prontos; a decisão de quem
+  entra e o envio da mensagem continuam manuais, de propósito
+- Migrações do servidor em `supabase/` (contratos, perfil, API,
+  marketplaces, aprovação) — rodar na ordem indicada em cada
+  arquivo; até lá o app segue funcionando sem essas partes
+
 ## [0.9.0] - 2026-12-15
 
 Nuvem de verdade, sem perder o offline:

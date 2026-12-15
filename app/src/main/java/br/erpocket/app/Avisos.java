@@ -20,7 +20,8 @@ import java.util.Calendar;
  * Aqui mora só a notificação do sistema: um alarme diário (~9h) que
  * resume o que precisa de atenção (a receber vencendo/atrasado, estoque
  * baixo, prêmio de fidelidade, pedido novo, pagamento aguardando
- * liberação) respeitando os interruptores de Configurações.
+ * liberação, contrato vencendo/renovando) respeitando os
+ * interruptores de Configurações.
  * Se a permissão de notificações for negada, nada quebra: fica só a
  * central interna.
  */
@@ -67,13 +68,14 @@ public class Avisos extends BroadcastReceiver {
         Db db = new Db(ctx);
         String hoje = Db.hoje();
         int vencendo = 0, estoque = 0, premio = 0, pedidos = 0, liberacao = 0;
+        int contratos = 0, das = 0;
         for (Db.Lancamento l : db.lancamentos()) {
             if (l.pago) continue;
             if (l.vencimento != null && l.vencimento.compareTo(hoje) <= 0) vencendo++;
             if ("verificacao".equals(l.etapa)) liberacao++;
         }
         for (Db.Produto p : db.produtosAtivos())
-            if (!p.servico() && p.estoque <= 5) estoque++;
+            if (!p.servico() && p.estoque <= p.estoqueMinimo) estoque++;
         String validadePromo = prefs.getString("promo_validade", "");
         boolean promoValida = prefs.getBoolean("promo_ativa", false)
                 && (validadePromo.isEmpty() || validadePromo.compareTo(hoje) >= 0);
@@ -86,12 +88,31 @@ public class Avisos extends BroadcastReceiver {
         }
         for (Db.PedidoMarket pm : db.pedidosMarket())
             if ("novo".equals(pm.status)) pedidos++;
+        // contratos: vencimento nos próximos 7 dias ou fim/renovação
+        // nos próximos 30 (cobrança já vencida entra em "vencendo")
+        for (Db.Contrato ct : db.contratos()) {
+            if (!ct.ativo()) continue;
+            String prox = db.proximoVencimentoContrato(ct);
+            boolean vencendoLogo = prox != null
+                    && Contratos.diasEntre(hoje, prox) <= 7;
+            boolean renovando = Contratos.dataIsoValida(ct.dataFim)
+                    && ct.dataFim.compareTo(hoje) >= 0
+                    && Contratos.diasEntre(hoje, ct.dataFim) <= 30;
+            if (vencendoLogo || renovando) contratos++;
+        }
+        // DAS do MEI: a partir do dia 15, se ainda não pagou no mês
+        if ("mei".equals(prefs.getString("porte_negocio", ""))
+                && prefs.getFloat("das_mensal", 0f) > 0
+                && Integer.parseInt(hoje.substring(8, 10)) >= 15
+                && db.dasPagoMes() <= 0) das = 1;
         return new int[]{
                 ligado(prefs, "aviso_vencendo") ? vencendo : 0,
                 ligado(prefs, "aviso_estoque") ? estoque : 0,
                 ligado(prefs, "aviso_premio") ? premio : 0,
                 ligado(prefs, "aviso_pedidos") ? pedidos : 0,
-                ligado(prefs, "aviso_liberacao") ? liberacao : 0};
+                ligado(prefs, "aviso_liberacao") ? liberacao : 0,
+                ligado(prefs, "aviso_contratos") ? contratos : 0,
+                ligado(prefs, "aviso_vencendo") ? das : 0};
     }
 
     public static int total(Context ctx) {
@@ -114,6 +135,8 @@ public class Avisos extends BroadcastReceiver {
             if (c[4] > 0) texto.append(c[4]).append(" aguardando liberação. ");
             if (c[3] > 0) texto.append(c[3]).append(" pedido(s) novo(s). ");
             if (c[2] > 0) texto.append(c[2]).append(" cliente(s) com prêmio. ");
+            if (c[5] > 0) texto.append(c[5]).append(" contrato(s) vencendo/renovando. ");
+            if (c[6] > 0) texto.append("DAS do MEI deste mês ainda não foi lançado. ");
             if (c[1] > 0) texto.append(c[1]).append(" item(ns) com estoque baixo.");
 
             NotificationManager nm = (NotificationManager)

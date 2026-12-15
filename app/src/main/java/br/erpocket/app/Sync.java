@@ -64,6 +64,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * - Pagamentos Pix/boleto e chave Pix do fornecedor dependem de uma
  *   migração SQL no servidor (supabase-sync-v09.sql); até ela rodar,
  *   o sync pula essas partes sem quebrar o resto e avisa no estado.
+ * - Contratos recorrentes (v0.10) idem: dependem de
+ *   supabase-contratos-v10.sql. Até rodar, a tabela contratos é
+ *   pulada e os lançamentos sobem sem o vínculo contrato/competência
+ *   (seguem marcados para reenvio completo depois da migração).
  *
  * Segurança: só a chave publishable + JWT do usuário logado; RLS no
  * servidor garante que cada um só vê os próprios dados. Nunca
@@ -96,16 +100,24 @@ public class Sync {
 
     private static final Spec[] SPECS = {
         new Spec("produtos", false, "nome", "custo", "preco", "estoque", "tipo",
-                "arquivado", "exemplo").bool("arquivado", "exemplo"),
+                "arquivado", "exemplo", "estoque_minimo")
+                .bool("arquivado", "exemplo"),
         new Spec("clientes", false, "nome", "telefone", "documento", "email",
                 "endereco", "observacoes", "exemplo").bool("exemplo"),
         new Spec("fornecedores", false, "nome", "contato", "documento", "exemplo",
                 "chave_pix").bool("exemplo"),
+        new Spec("contratos", true, "cliente_id", "produto_id", "titulo",
+                "tipo", "valor", "periodicidade", "dia_vencimento",
+                "data_inicio", "data_fim", "reajuste_pct", "status",
+                "observacoes", "gerar_a_partir_de", "exemplo").bool("exemplo")
+                .fk("cliente_id", "clientes").fk("produto_id", "produtos"),
         new Spec("lancamentos", false, "tipo", "categoria", "descricao", "valor",
                 "data", "pago", "exemplo", "cliente_id", "vencimento",
-                "fornecedor_id", "etapa", "forma_pagamento", "anexo_nome")
+                "fornecedor_id", "etapa", "forma_pagamento", "anexo_nome",
+                "contrato_id", "competencia", "data_baixa")
                 .bool("pago", "exemplo")
-                .fk("cliente_id", "clientes").fk("fornecedor_id", "fornecedores"),
+                .fk("cliente_id", "clientes").fk("fornecedor_id", "fornecedores")
+                .fk("contrato_id", "contratos"),
         new Spec("pedidos", false, "produto_id", "cliente_id", "qtd", "total",
                 "data", "grupo", "exemplo").bool("exemplo")
                 .fk("produto_id", "produtos").fk("cliente_id", "clientes"),
@@ -240,6 +252,14 @@ public class Sync {
         });
     }
 
+    private static String avisoOpcional(Spec spec) {
+        return "contratos".equals(spec.tabela)
+                ? "contratos recorrentes ainda não sincronizam "
+                        + "(migração do servidor pendente: supabase-contratos-v10.sql)"
+                : "pagamentos Pix/boleto ainda não sobem "
+                        + "(migração do servidor pendente)";
+    }
+
     private String sincronizarInterno() throws Exception {
         token = conta.tokenValido();
         uid = conta.uid();
@@ -255,8 +275,7 @@ public class Sync {
                 remoto = pull(spec);
             } catch (Exception ex) {
                 if (spec.opcional) {
-                    avisos.add("pagamentos Pix/boleto ainda não sobem "
-                            + "(migração do servidor pendente)");
+                    avisos.add(avisoOpcional(spec));
                     continue;
                 }
                 throw ex;
@@ -273,8 +292,7 @@ public class Sync {
                     enviados += push(spec);
                 } catch (Exception ex) {
                     if (spec.opcional) {
-                        avisos.add("pagamentos Pix/boleto ainda não sobem "
-                                + "(migração do servidor pendente)");
+                        avisos.add(avisoOpcional(spec));
                     } else throw ex;
                 }
             }
@@ -433,7 +451,14 @@ public class Sync {
                 } else {
                     // legacy_id ajuda a reconhecer o mesmo registro de um
                     // backup antigo; o id local novo é gerado aqui.
-                    s.insertOrThrow(spec.tabela, null, v);
+                    try {
+                        s.insertOrThrow(spec.tabela, null, v);
+                    } catch (android.database.sqlite.SQLiteConstraintException e) {
+                        // ex.: mesma competência de contrato gerada em
+                        // outro aparelho — a cópia local fica, sem
+                        // derrubar a mescla do resto da tabela
+                        continue;
+                    }
                 }
                 mudou++;
             }
@@ -490,7 +515,8 @@ public class Sync {
                     double d = ((Number) val).doubleValue();
                     if (d == Math.floor(d) && !col.equals("valor")
                             && !col.equals("custo") && !col.equals("preco")
-                            && !col.equals("total") && !col.equals("taxa"))
+                            && !col.equals("total") && !col.equals("taxa")
+                            && !col.equals("reajuste_pct"))
                         v.put(col, (long) d);
                     else v.put(col, d);
                 } else {
@@ -549,6 +575,7 @@ public class Sync {
         }
         c.close();
         int enviados = 0;
+        java.util.Set<String> colunasRemovidas = new HashSet<>();
         for (int i = 0; i < lote.size(); i += LOTE) {
             JSONArray arr = new JSONArray();
             for (int j = i; j < Math.min(i + LOTE, lote.size()); j++)
@@ -557,14 +584,22 @@ public class Sync {
             extras.put("Prefer", "resolution=merge-duplicates,return=minimal");
             Resp r = http("POST", "/rest/v1/" + spec.tabela + "?on_conflict=id",
                     arr.toString(), "application/json", extras);
-            if (r.codigo >= 400 && r.corpo != null
-                    && r.corpo.contains("chave_pix")) {
-                // migração v0.9 ainda não rodou no servidor: sobe sem a
-                // chave Pix do fornecedor (ela entra no próximo sync
-                // depois da migração, porque o registro segue dirty
-                // apenas se mudar de novo — documentado no relatório)
-                for (int j = 0; j < arr.length(); j++)
-                    arr.getJSONObject(j).remove("chave_pix");
+            // migração do servidor ainda não rodou: sobe sem as colunas
+            // novas (chave_pix v0.9; contrato/competência/data_baixa/
+            // estoque_minimo v0.10). Quem tinha valor nelas segue dirty
+            // e reenvia completo depois da migração — nada se perde.
+            for (int tentativa = 0; tentativa < 3
+                    && r.codigo >= 400 && r.corpo != null; tentativa++) {
+                boolean removeu = false;
+                for (String col : new String[]{"chave_pix", "contrato_id",
+                        "competencia", "data_baixa", "estoque_minimo"}) {
+                    if (!r.corpo.contains(col)) continue;
+                    colunasRemovidas.add(col);
+                    for (int j = 0; j < arr.length(); j++)
+                        arr.getJSONObject(j).remove(col);
+                    removeu = true;
+                }
+                if (!removeu) break;
                 r = http("POST", "/rest/v1/" + spec.tabela + "?on_conflict=id",
                         arr.toString(), "application/json", extras);
             }
@@ -577,13 +612,44 @@ public class Sync {
             try {
                 ContentValues v = new ContentValues();
                 v.put("sync_dirty", 0);
-                for (String u : uuids)
+                for (String u : uuids) {
+                    if (!colunasRemovidas.isEmpty()
+                            && valorNaoSubiu(w, spec, u, colunasRemovidas))
+                        continue; // segue pendente pra depois da migração
                     w.update(spec.tabela, v, "uuid=? AND sync_dirty=1",
                             new String[]{u});
+                }
                 w.setTransactionSuccessful();
             } finally { w.endTransaction(); }
         }
         return enviados;
+    }
+
+    /** O registro tinha valor numa coluna que o servidor ainda não tem? */
+    private boolean valorNaoSubiu(SQLiteDatabase w, Spec spec, String uuid,
+                                  java.util.Set<String> removidas) {
+        try {
+            Cursor cc = w.rawQuery("SELECT * FROM " + spec.tabela
+                    + " WHERE uuid=?", new String[]{uuid});
+            boolean pendente = false;
+            if (cc.moveToFirst()) {
+                for (String col : removidas) {
+                    int idx = cc.getColumnIndex(col);
+                    if (idx < 0 || cc.isNull(idx)) continue;
+                    if ("contrato_id".equals(col) && cc.getLong(idx) > 0)
+                        pendente = true;
+                    else if ("estoque_minimo".equals(col) && cc.getInt(idx) != 5)
+                        pendente = true;
+                    else if (("data_baixa".equals(col)
+                            || "competencia".equals(col)
+                            || "chave_pix".equals(col))
+                            && !cc.getString(idx).isEmpty())
+                        pendente = true;
+                }
+            }
+            cc.close();
+            return pendente;
+        } catch (Exception e) { return false; }
     }
 
     private boolean temColunaExemplo(Spec spec) {
@@ -635,7 +701,9 @@ public class Sync {
         }
         // datas vazias viram null (colunas date no servidor)
         for (String col : new String[]{"data", "vencimento",
-                "data_criacao", "data_confirmacao"}) {
+                "data_criacao", "data_confirmacao",
+                "data_inicio", "data_fim", "gerar_a_partir_de",
+                "data_baixa"}) {
             if (o.has(col) && "".equals(o.optString(col, "x")))
                 o.put(col, JSONObject.NULL);
         }
@@ -667,7 +735,7 @@ public class Sync {
         c.close();
         int n = 0;
         for (String[] t : lista) {
-            boolean opcional = "pagamentos".equals(t[0]);
+            boolean opcional = "pagamentos".equals(t[0]) || "contratos".equals(t[0]);
             try {
                 JSONObject corpo = new JSONObject();
                 corpo.put("deleted_at", isoUtc(Long.parseLong(t[2])));
@@ -730,9 +798,14 @@ public class Sync {
         JSONObject avisos = new JSONObject();
         for (String k : new String[]{"avisos_sistema", "aviso_vencendo",
                 "aviso_estoque", "aviso_premio", "aviso_pedidos",
-                "aviso_liberacao"})
+                "aviso_liberacao", "aviso_contratos"})
             avisos.put(k, prefs.getBoolean(k, true));
         o.put("avisos", avisos);
+        // perfil do negócio (v0.10)
+        o.put("porte_negocio", prefs.getString("porte_negocio", ""));
+        o.put("atividades_negocio", prefs.getString("atividades_negocio", ""));
+        o.put("limite_mei", (double) prefs.getFloat("limite_mei", 81000f));
+        o.put("das_mensal", (double) prefs.getFloat("das_mensal", 0f));
         return o;
     }
 
@@ -767,7 +840,33 @@ public class Sync {
         extras.put("Prefer", "resolution=merge-duplicates,return=minimal");
         Resp up = http("POST", "/rest/v1/configuracoes?on_conflict=user_id",
                 new JSONArray().put(corpo).toString(), "application/json", extras);
+        if (up.codigo >= 400 && up.corpo != null
+                && (up.corpo.contains("porte_negocio")
+                        || up.corpo.contains("atividades_negocio")
+                        || up.corpo.contains("limite_mei")
+                        || up.corpo.contains("das_mensal"))) {
+            // supabase-perfil-v10.sql ainda não rodou: sobe o resto dos
+            // ajustes sem o perfil (ele entra depois da migração)
+            for (String col : new String[]{"porte_negocio",
+                    "atividades_negocio", "limite_mei", "das_mensal"})
+                corpo.remove(col);
+            up = http("POST", "/rest/v1/configuracoes?on_conflict=user_id",
+                    new JSONArray().put(corpo).toString(), "application/json",
+                    extras);
+        }
         exigirOk(up, "enviar ajustes");
+        // espelho no perfil (perfis.tipo_negocio): "porte:atividade1,atividade2"
+        try {
+            if (prefs.getString("porte_negocio", "").isEmpty())
+                throw new Exception("sem perfil");
+            JSONObject perfil = new JSONObject();
+            perfil.put("tipo_negocio",
+                    prefs.getString("porte_negocio", "") + ":"
+                            + prefs.getString("atividades_negocio", ""));
+            perfil.put("updated_at", isoUtc(System.currentTimeMillis()));
+            http("PATCH", "/rest/v1/perfis?id=eq." + uid, perfil.toString(),
+                    "application/json", null);
+        } catch (Exception ignored) { }
         prefs.edit().putString("sync_config_hash", hashLocal).apply();
     }
 
@@ -783,11 +882,20 @@ public class Sync {
         e.putString("promo_brinde", o.optString("promo_brinde", ""));
         e.putString("promo_validade",
                 o.isNull("promo_validade") ? "" : o.optString("promo_validade", ""));
+        if (o.has("porte_negocio"))
+            e.putString("porte_negocio", o.optString("porte_negocio", ""));
+        if (o.has("atividades_negocio"))
+            e.putString("atividades_negocio",
+                    o.optString("atividades_negocio", ""));
+        if (o.has("limite_mei"))
+            e.putFloat("limite_mei", (float) o.optDouble("limite_mei", 81000));
+        if (o.has("das_mensal"))
+            e.putFloat("das_mensal", (float) o.optDouble("das_mensal", 0));
         JSONObject avisos = o.optJSONObject("avisos");
         if (avisos != null)
             for (String k : new String[]{"avisos_sistema", "aviso_vencendo",
                     "aviso_estoque", "aviso_premio", "aviso_pedidos",
-                    "aviso_liberacao"})
+                    "aviso_liberacao", "aviso_contratos"})
                 if (avisos.has(k)) e.putBoolean(k, avisos.optBoolean(k, true));
         e.apply();
     }

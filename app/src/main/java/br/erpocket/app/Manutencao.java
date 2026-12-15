@@ -15,6 +15,7 @@ import java.util.Calendar;
  *
  * Todo dia ~3h (alarme inexato, sem permissão especial; o Android pode
  * atrasar pra economizar bateria, e tudo bem):
+ * 0. cobranças dos contratos recorrentes (só com plano editável);
  * 1. backup local rotativo (últimas 7 cópias);
  * 2. sincronização com a nuvem (respeita ligado/Wi-Fi apenas);
  * 3. backup na nuvem do dia;
@@ -73,6 +74,10 @@ public class Manutencao extends BroadcastReceiver {
         Sync sync = new Sync(ctx, db, conta);
         SharedPreferences prefs = ctx.getSharedPreferences(
                 "erpocket", Context.MODE_PRIVATE);
+        // 0) cobranças de contrato do período (somente leitura não gera)
+        try {
+            if (conta.podeEditarAgora()) db.gerarCobrancasContratos(false);
+        } catch (Exception ignored) { }
         // 1) backup local sempre (mesmo sem conta/sem rede)
         try { sync.backupLocalAgora(); } catch (Exception ignored) { }
         // 2) sync + backup nuvem (só logado e ligado; Wi-Fi se configurado)
