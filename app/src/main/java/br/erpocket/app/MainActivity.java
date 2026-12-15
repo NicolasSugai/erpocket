@@ -59,7 +59,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Erpocket v0.6 — design "Warm Clarity" (Google Stitch).
+ * Erpocket v0.7 — design "Warm Clarity" (Google Stitch).
+ * v0.7: pagamento de verdade sem gateway — cobrança Pix gerada no app
+ * (copia e cola BR Code + QR local), pagamento direcionado pro app do
+ * banco (Pix do fornecedor ou linha digitável de boleto conferida),
+ * recibo/cobrança em PDF e controle aguardando -> confirmado -> baixa.
  * v0.6: clientes também dentro do Catálogo (aba Itens/Clientes) com
  * CPF/CNPJ, número e e-mail no cadastro; auditoria visual e funcional
  * completa (validações sem perder formulário, avisos de a pagar,
@@ -110,6 +114,7 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORTAR = 1002;
     private static final int REQ_ANEXO = 1003;
     private static final int REQ_NOTIFICACOES = 1004;
+    private static final int REQ_COMPROVANTE = 1005;
 
     // ---- tokens Warm Clarity ----
     private static final int PRIMARY = Color.parseColor("#006B5E");
@@ -1439,6 +1444,13 @@ public class MainActivity extends Activity {
             rodape.addView(esp);
         }
         if (cc.aberto > 0) {
+            rodape.addView(pill("Cobrar com Pix", PRIMARY, Color.WHITE,
+                    v -> cobrarComPix(0, 0, cc.cliente.id, cc.aberto,
+                            "Cobrança Pix — " + cc.cliente.nome,
+                            cc.item == null ? "Valor em aberto" : cc.item)));
+            View espPix = espaco(0);
+            espPix.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+            rodape.addView(espPix);
             rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
                 db.darBaixaCliente(cc.cliente.id);
                 aviso("Recebido de " + cc.cliente.nome + "! ✓");
@@ -1485,6 +1497,11 @@ public class MainActivity extends Activity {
         String msg = "Oi, " + primeiro + "! Tudo bem? 😊 Passando só pra lembrar do valor de "
                 + brl(cc.aberto) + " que ficou em aberto aqui comigo. "
                 + "Quando puder acertar, me avisa — aceito Pix. Obrigado(a) pela preferência!";
+        if (!chavePix().isEmpty()) {
+            Db.Pagamento pg = gerarCobranca(0, 0, cc.cliente.id, cc.aberto);
+            msg += "\n\nPra facilitar, o Pix copia e cola (cole no app do seu "
+                    + "banco, em Pix → Copia e Cola):\n\n" + pg.codigo;
+        }
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("lembrete", msg));
         aviso("Lembrete copiado! É só colar no WhatsApp.");
@@ -2100,7 +2117,7 @@ public class MainActivity extends Activity {
         form.addView(texto("Pagamento", 13, true, ON_SURFACE_VARIANT));
         Spinner spForma = new Spinner(this);
         spForma.setMinimumHeight(dp(48));
-        String[] formas = {"Pix", "Cartão (taxa 4,5%)", "Dinheiro", "Fiado (receber depois)"};
+        String[] formas = {"Pix (já recebi)", "Pix — gerar cobrança", "Cartão (taxa 4,5%)", "Dinheiro", "Fiado (receber depois)"};
         spForma.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, formas));
         form.addView(spForma);
         TextView erroVenda = erroForm();
@@ -2131,9 +2148,10 @@ public class MainActivity extends Activity {
                     Db.Cliente cliente = clienteVenda[0] > 0
                             ? db.clientePorId(clienteVenda[0]) : null;
                     int fi = spForma.getSelectedItemPosition();
-                    boolean pago = fi != 3;
-                    String forma = fi == 1 ? "Cartão" : formas[fi];
-                    double taxa = fi == 1 ? 4.5 : 0;
+                    boolean cobrancaPix = fi == 1;
+                    boolean pago = fi != 4 && !cobrancaPix;
+                    String forma = fi == 2 ? "Cartão" : fi == 0 || cobrancaPix ? "Pix" : formas[fi];
+                    double taxa = fi == 2 ? 4.5 : 0;
                     boolean usaPremio = cliente != null && premioDisponivel(cliente.id)
                             && aplicarPremio.isChecked();
                     double desconto = usaPremio && !promoEhBrinde()
@@ -2141,10 +2159,21 @@ public class MainActivity extends Activity {
                     String brinde = usaPremio && promoEhBrinde()
                             ? prefs().getString("promo_brinde", "brinde") : null;
                     double valor = db.vender(p, q, cliente, pago, forma, taxa, desconto, brinde);
-                    aviso(pago ? "Venda de " + brl(valor) + " registrada! 🎉"
-                            : "Fiado de " + brl(valor) + " anotado. Vence em 7 dias.");
+                    long lancVenda = db.ultimoLancamentoId;
                     dlg.dismiss();
-                    mostrar(telaAtual);
+                    if (cobrancaPix) {
+                        // cobrança imediata: vence hoje, entra no caixa ao confirmar
+                        db.definirVencimento(lancVenda, Db.hoje());
+                        mostrar(telaAtual);
+                        cobrarComPix(lancVenda, 0, cliente == null ? 0 : cliente.id,
+                                valor, "Cobrança Pix",
+                                q + "x " + p.nome + (cliente == null ? ""
+                                        : " (" + cliente.nome + ")"));
+                    } else {
+                        aviso(pago ? "Venda de " + brl(valor) + " registrada! 🎉"
+                                : "Fiado de " + brl(valor) + " anotado. Vence em 7 dias.");
+                        mostrar(telaAtual);
+                    }
                 }));
         dlg.show();
     }
@@ -2506,6 +2535,25 @@ public class MainActivity extends Activity {
                         v -> { contaDetalheId = l.id; mostrar("conta_detalhe"); }));
             }
         }
+        for (Db.Pagamento pg : db.pagamentos()) {
+            if (!"aguardando".equals(pg.status)) continue;
+            Db.Lancamento lp = pg.lancamentoId > 0 ? db.lancamentoPorId(pg.lancamentoId) : null;
+            if (lp != null && lp.pago) continue;
+            total++;
+            boolean cobranca = "cobranca_pix".equals(pg.tipo);
+            content.addView(cardAviso(cobranca
+                            ? "⏳ Cobrança Pix aguardando confirmação"
+                            : "⏳ Pagamento aguardando confirmação",
+                    (lp == null ? "Pix" : lp.descricao) + " • " + brl(pg.valor)
+                            + " • gerado em " + formatarData(pg.dataCriacao),
+                    v -> {
+                        if (lp != null) { contaDetalheId = lp.id; mostrar("conta_detalhe"); }
+                        else if (pg.pedidoMarketId > 0) {
+                            pedidoDetalheId = pg.pedidoMarketId;
+                            mostrar("pedido_detalhe");
+                        } else mostrar("clientes");
+                    }));
+        }
         if (prefs().getBoolean("aviso_pedidos", true)) {
             for (Db.PedidoMarket pm : db.pedidosMarket()) {
                 if (!"novo".equals(pm.status)) continue;
@@ -2711,6 +2759,32 @@ public class MainActivity extends Activity {
         }
 
         if (!l.pago) {
+            // pagamento de verdade, no contexto da conta
+            if (receita) {
+                content.addView(cta("Cobrar com Pix", v -> cobrarComPix(l.id, 0,
+                        l.clienteId, l.valor, "Cobrança Pix", l.descricao)));
+                LinearLayout lbRecibo = linha();
+                lbRecibo.addView(pill("Gerar cobrança/recibo em PDF", SURFACE, PRIMARY,
+                        v -> {
+                            if (chavePix().isEmpty()) {
+                                cobrarComPix(l.id, 0, l.clienteId, l.valor,
+                                        "Cobrança Pix", l.descricao);
+                                return;
+                            }
+                            Db.Pagamento pg = gerarCobranca(l.id, 0, l.clienteId, l.valor);
+                            compartilharReciboPdf(pg, "Cobrança Pix", l.descricao);
+                        }));
+                content.addView(rolavel(lbRecibo));
+                content.addView(texto("Boleto bancário de verdade (registrado) precisa "
+                        + "de banco/gateway e chega na fase Pro. Por aqui, o recibo em "
+                        + "PDF vai com QR Pix — o cliente paga na hora, sem taxa.",
+                        12, false, ON_SURFACE_VARIANT));
+            } else {
+                content.addView(cta("Pagar no app do banco", v -> dialogoPagarConta(l)));
+                content.addView(texto("O Erpocket confere o código, copia e abre seu "
+                        + "banco. Pagou lá, volta aqui e dá baixa com o comprovante.",
+                        12, false, ON_SURFACE_VARIANT));
+            }
             int prox = atual + 1;
             if (prox < ETAPAS.length) {
                 String rotulo;
@@ -2740,6 +2814,7 @@ public class MainActivity extends Activity {
             content.addView(texto("Conta simples não precisa do fluxo completo — "
                     + "o lançamento rápido continua rápido.", 12, false, ON_SURFACE_VARIANT));
         }
+        adicionarHistoricoPagamentos(l);
     }
     private void avancarConta(Db.Lancamento l, String proxima) {
         if ("nota".equals(proxima)) { escolherAnexo(l); return; }
@@ -2886,6 +2961,8 @@ public class MainActivity extends Activity {
                 c.addView(texto(f.contato, 13, false, ON_SURFACE_VARIANT));
             if (f.documento != null && !f.documento.isEmpty())
                 c.addView(texto("Documento: " + f.documento, 13, false, ON_SURFACE_VARIANT));
+            if (f.chavePix != null && !f.chavePix.isEmpty())
+                c.addView(texto("Chave Pix: " + f.chavePix, 13, false, PRIMARY));
             c.addView(espaco(6));
             LinearLayout acoes = linha();
             acoes.addView(chip("Editar", false, v -> dialogoFornecedor(f, null)));
@@ -2912,12 +2989,18 @@ public class MainActivity extends Activity {
         EditText doc = campo("CNPJ ou CPF (opcional)", false);
         doc.setInputType(InputType.TYPE_CLASS_NUMBER);
         mascaraDocumento(doc);
+        EditText chavePixForn = campo("Chave Pix do fornecedor (opcional)", false);
         if (existente != null) {
             nome.setText(existente.nome);
             contato.setText(existente.contato);
             doc.setText(formatarDocumento(existente.documento == null ? "" : existente.documento));
+            chavePixForn.setText(existente.chavePix);
         }
         form.addView(nome); form.addView(contato); form.addView(doc);
+        form.addView(texto("Com a chave salva, pagar vira um toque: o Erpocket "
+                + "gera o código com o valor da conta e abre seu banco.",
+                12, false, ON_SURFACE_VARIANT));
+        form.addView(chavePixForn);
         TextView erroForn = erroForm();
         form.addView(erroForn);
         AlertDialog dlgForn = new AlertDialog.Builder(this)
@@ -2934,15 +3017,21 @@ public class MainActivity extends Activity {
                         nome.requestFocus();
                         return;
                     }
+                    String chaveForn = chavePixForn.getText().toString().trim();
+                    if (!chaveForn.isEmpty() && erroChavePix(chaveForn) != null) {
+                        mostrarErro(erroForn, erroChavePix(chaveForn));
+                        chavePixForn.requestFocus();
+                        return;
+                    }
                     long id;
                     if (existente == null) {
                         id = db.addFornecedor(n, contato.getText().toString().trim(),
-                                doc.getText().toString().trim());
+                                doc.getText().toString().trim(), chaveForn);
                         aviso("Fornecedor cadastrado! ✓");
                     } else {
                         id = existente.id;
                         db.atualizarFornecedor(id, n, contato.getText().toString().trim(),
-                                doc.getText().toString().trim());
+                                doc.getText().toString().trim(), chaveForn);
                         aviso("Fornecedor atualizado! ✓");
                     }
                     dlgForn.dismiss();
@@ -3049,6 +3138,14 @@ public class MainActivity extends Activity {
                     mostrar("pedido_detalhe");
                 }
             }));
+        }
+        if (!"concluido".equals(pm.status) && !"cancelado".equals(pm.status)) {
+            content.addView(cta("Cobrar com Pix", v -> cobrarComPix(0, pm.id,
+                    pm.clienteId, pm.total, "Cobrança Pix — pedido #" + pm.codigo,
+                    "Pedido #" + pm.codigo + ": " + pm.itemNome)));
+            content.addView(texto("Cliente pagou e você confirmou? O pedido conclui, "
+                    + "baixa o estoque e a venda entra no seu dinheiro.",
+                    12, false, ON_SURFACE_VARIANT));
         }
         LinearLayout lbEditar = linha();
         lbEditar.addView(pill("✎ Editar pedido", SURFACE, PRIMARY,
@@ -3520,12 +3617,32 @@ public class MainActivity extends Activity {
         content.addView(ajustes);
 
         content.addView(espaco(8));
+        content.addView(texto("Receber com Pix", 17, true, ON_SURFACE));
+        LinearLayout pixCard = card(SURFACE, 18);
+        pixCard.addView(texto(chavePix().isEmpty()
+                ? "Cadastre sua chave Pix e o Erpocket gera a cobrança (QR + "
+                        + "copia e cola) nas vendas e contas a receber. O dinheiro "
+                        + "cai direto na sua conta, sem taxa."
+                : "Chave cadastrada. Nas vendas e contas a receber, toque em "
+                        + "\"Cobrar com Pix\" para gerar o QR e o copia e cola.",
+                14, false, ON_SURFACE_VARIANT));
+        pixCard.addView(linhaAjuste("Sua chave Pix",
+                chavePix().isEmpty() ? "cadastrar" : chavePix(),
+                v -> dialogoConfigPix(null)));
+        if (!chavePix().isEmpty())
+            pixCard.addView(linhaAjuste("Recebedor / cidade",
+                    nomePix() + " • " + cidadePix(), v -> dialogoConfigPix(null)));
+        content.addView(pixCard);
+
+        content.addView(espaco(8));
         content.addView(texto("Backup", 17, true, ON_SURFACE));
         LinearLayout backup = cardGentil();
         backup.addView(texto("✦  Trocar de celular sem perder nada", 15, true, ON_SECONDARY_CONTAINER));
         backup.addView(texto("Exporte o backup, guarde onde quiser (Drive, WhatsApp, "
                 + "e-mail, pasta do aparelho) e importe no celular novo. "
-                + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes.",
+                + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes. "
+                + "Atenção: sua chave Pix vai dentro do backup — guarde o arquivo "
+                + "com o mesmo cuidado que guarda a chave.",
                 14, false, ON_SECONDARY_CONTAINER));
         backup.addView(espaco(10));
         backup.addView(botaoLargo("Exportar backup", PRIMARY, Color.WHITE,
@@ -3690,6 +3807,716 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    // ---------- v0.7: pagamento de verdade (Pix / boleto, sem gateway) ----------
+    // O dinheiro anda direto entre os bancos. O Erpocket gera a cobrança
+    // Pix (copia e cola + QR), direciona o pagamento pro app do banco e
+    // controla tudo: aguardando -> confirmado pelo dono -> baixa no caixa.
+    // Confirmação automática e boleto registrado são da fase Pro (gateway).
+    private long pagamentoComprovanteId = 0; // aguardando anexo de comprovante
+
+    private String chavePix() { return prefs().getString("pix_chave", "").trim(); }
+    private String nomePix() {
+        String n = prefs().getString("pix_nome", "").trim();
+        return n.isEmpty() ? prefs().getString("nome_negocio", "Seu negócio") : n;
+    }
+    private String cidadePix() {
+        String c = prefs().getString("pix_cidade", "").trim();
+        return c.isEmpty() ? "SAO PAULO" : c;
+    }
+    /** Erro amigável da chave Pix, ou null se parece boa. */
+    private String erroChavePix(String chave) {
+        String c = chave.trim();
+        if (c.isEmpty()) return "Informe sua chave Pix.";
+        String digitos = c.replaceAll("\\D", "");
+        if (c.contains("@")) return emailValido(c) ? null
+                : "Esse e-mail não parece válido. Confira a chave.";
+        if (digitos.length() == c.replaceAll("[^0-9+().\\- ]", "").length()
+                || c.matches("[0-9+().\\- ]+")) {
+            if (digitos.length() == 11 && documentoValido(digitos)) return null; // CPF
+            if (digitos.length() == 14 && documentoValido(digitos)) return null; // CNPJ
+            if (digitos.length() == 10 || digitos.length() == 11
+                    || digitos.length() == 12 || digitos.length() == 13) return null; // telefone
+            return "Chave só com números precisa ser CPF, CNPJ ou telefone com DDD.";
+        }
+        if (c.length() >= 32) return null; // chave aleatória (UUID)
+        return "Não reconheci essa chave. Use CPF, CNPJ, e-mail, telefone com DDD "
+                + "ou a chave aleatória do seu banco.";
+    }
+    private void dialogoConfigPix(Runnable aoSalvar) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("Com sua chave cadastrada, o Erpocket gera a cobrança Pix "
+                + "(QR + copia e cola) e o dinheiro cai direto na sua conta. "
+                + "Sem taxa e sem intermediário.", 13, false, ON_SURFACE_VARIANT));
+        form.addView(espaco(6));
+        form.addView(texto("Sua chave Pix *", 13, true, ON_SURFACE_VARIANT));
+        EditText chave = campo("CPF, CNPJ, e-mail, telefone ou aleatória", false);
+        chave.setText(chavePix());
+        form.addView(chave);
+        form.addView(texto("Nome de quem recebe", 13, true, ON_SURFACE_VARIANT));
+        EditText nome = campo("Como aparece no banco", false);
+        nome.setText(prefs().getString("pix_nome", ""));
+        if (nome.getText().toString().isEmpty())
+            nome.setText(prefs().getString("nome_negocio", ""));
+        form.addView(nome);
+        form.addView(texto("Cidade", 13, true, ON_SURFACE_VARIANT));
+        EditText cidade = campo("Ex.: São Paulo", false);
+        cidade.setText(prefs().getString("pix_cidade", ""));
+        form.addView(cidade);
+        form.addView(texto("A chave Pix vai dentro do arquivo de backup, "
+                + "pra você não perder ao trocar de celular. Guarde o backup "
+                + "com o mesmo cuidado.", 12, false, SECONDARY));
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Receber com Pix")
+                .setView(rolagem)
+                .setPositiveButton("Salvar chave", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String c = chave.getText().toString().trim();
+                    String e = erroChavePix(c);
+                    if (e != null) { mostrarErro(erro, e); chave.requestFocus(); return; }
+                    if (nome.getText().toString().trim().isEmpty()) {
+                        mostrarErro(erro, "Informe o nome de quem recebe "
+                                + "(como está na conta do banco).");
+                        nome.requestFocus();
+                        return;
+                    }
+                    if (cidade.getText().toString().trim().isEmpty()) {
+                        mostrarErro(erro, "Informe sua cidade.");
+                        cidade.requestFocus();
+                        return;
+                    }
+                    prefs().edit()
+                            .putString("pix_chave", c)
+                            .putString("pix_nome", nome.getText().toString().trim())
+                            .putString("pix_cidade", cidade.getText().toString().trim())
+                            .apply();
+                    aviso("Chave Pix salva! Já dá pra cobrar. ✓");
+                    dlg.dismiss();
+                    if (aoSalvar != null) aoSalvar.run();
+                    else mostrar(telaAtual);
+                }));
+        dlg.show();
+    }
+
+    private void copiarTexto(String rotulo, String texto, String mensagem) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText(rotulo, texto));
+        if (mensagem != null) aviso(mensagem);
+    }
+    private void compartilharTexto(String texto, String titulo) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, texto);
+        try {
+            startActivity(Intent.createChooser(i, titulo));
+        } catch (Exception e) {
+            copiarTexto("cobranca", texto, "Copiado! É só colar onde quiser.");
+        }
+    }
+
+    /**
+     * Gera (ou reusa) a cobrança Pix aguardando deste lançamento/pedido/
+     * cliente. Se o valor mudou, cancela a antiga e gera outra.
+     */
+    private Db.Pagamento gerarCobranca(long lancamentoId, long pedidoMarketId,
+                                       long clienteId, double valor) {
+        Db.Pagamento existente = db.cobrancaAguardando(lancamentoId, pedidoMarketId, clienteId);
+        if (existente != null) {
+            if (Math.abs(existente.valor - valor) < 0.005) return existente;
+            db.cancelarPagamento(existente.id);
+        }
+        String txid = "ERP" + System.currentTimeMillis();
+        String codigo = Pix.copiaECola(chavePix(), nomePix(), cidadePix(), valor, txid);
+        Db.Pagamento pg = new Db.Pagamento();
+        pg.lancamentoId = lancamentoId;
+        pg.pedidoMarketId = pedidoMarketId;
+        pg.clienteId = clienteId;
+        pg.tipo = "cobranca_pix";
+        pg.codigo = codigo;
+        pg.valor = valor;
+        pg.txid = txid;
+        pg.id = db.addPagamento(pg);
+        return pg;
+    }
+
+    /** Pede a chave Pix se faltar; depois gera e mostra a cobrança. */
+    private void cobrarComPix(long lancamentoId, long pedidoMarketId, long clienteId,
+                              double valor, String titulo, String descricao) {
+        if (valor <= 0) { aviso("Valor da cobrança precisa ser maior que zero."); return; }
+        if (chavePix().isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Falta sua chave Pix")
+                    .setMessage("Cadastre sua chave Pix uma vez e o Erpocket gera "
+                            + "a cobrança (QR + copia e cola) na hora. O dinheiro "
+                            + "cai direto na sua conta, sem taxa.")
+                    .setPositiveButton("Cadastrar chave", (d, w) -> dialogoConfigPix(
+                            () -> cobrarComPix(lancamentoId, pedidoMarketId, clienteId,
+                                    valor, titulo, descricao)))
+                    .setNegativeButton("Agora não", null)
+                    .show();
+            return;
+        }
+        Db.Pagamento pg = gerarCobranca(lancamentoId, pedidoMarketId, clienteId, valor);
+        dialogoCobranca(pg, titulo, descricao);
+    }
+
+    private String mensagemCobranca(Db.Pagamento pg, String descricao) {
+        String negocio = prefs().getString("nome_negocio", "Seu negócio");
+        return "Oi! Aqui é " + negocio + " 😊\n"
+                + (descricao == null || descricao.isEmpty() ? "" : descricao + "\n")
+                + "Valor: " + brl(pg.valor) + "\n"
+                + "Pague com Pix copia e cola (copie o código abaixo e cole "
+                + "no app do seu banco, em Pix → Copia e Cola):\n\n"
+                + pg.codigo + "\n\n"
+                + "Quando pagar, me manda o comprovante por aqui. Obrigado(a)!";
+    }
+
+    /** QR Code desenhado na hora, a partir do código (sem internet). */
+    private View qrView(String codigo, int tamanhoDp) {
+        final boolean[][] matriz;
+        try {
+            matriz = QrCode.gerar(codigo);
+        } catch (Exception e) {
+            return texto("Não consegui desenhar o QR — use o copia e cola abaixo.",
+                    13, false, SECONDARY);
+        }
+        View v = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                int n = matriz.length;
+                int margem = 4; // quiet zone (4 módulos, padrão QR)
+                float celula = (float) getWidth() / (n + margem * 2);
+                android.graphics.Paint tinta = new android.graphics.Paint();
+                tinta.setColor(Color.WHITE);
+                canvas.drawRect(0, 0, getWidth(), getHeight(), tinta);
+                tinta.setColor(ON_SURFACE);
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                        if (matriz[y][x])
+                            canvas.drawRect((x + margem) * celula, (y + margem) * celula,
+                                    (x + margem + 1) * celula + 0.5f,
+                                    (y + margem + 1) * celula + 0.5f, tinta);
+            }
+        };
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(tamanhoDp), dp(tamanhoDp));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, dp(6), 0, dp(6));
+        v.setLayoutParams(lp);
+        v.setBackground(rounded(Color.WHITE, 12, OUTLINE_VARIANT, 1));
+        return v;
+    }
+
+    private void dialogoCobranca(Db.Pagamento pg, String titulo, String descricao) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto(brl(pg.valor), 28, true, PRIMARY));
+        if (descricao != null && !descricao.isEmpty())
+            form.addView(texto(descricao, 14, false, ON_SURFACE_VARIANT));
+        form.addView(qrView(pg.codigo, 220));
+        form.addView(texto("Mostre o QR pra pessoa escanear, ou envie o código:",
+                13, false, ON_SURFACE_VARIANT));
+        TextView codigo = texto(pg.codigo, 11, false, ON_SURFACE_VARIANT);
+        codigo.setTextIsSelectable(true);
+        codigo.setBackground(rounded(SURFACE_VARIANT, 12, 0, 0));
+        codigo.setPadding(dp(12), dp(10), dp(12), dp(10));
+        form.addView(codigo);
+        LinearLayout acoes = linha();
+        acoes.setPadding(0, dp(8), 0, 0);
+        acoes.addView(pill("Copiar código", SURFACE, PRIMARY,
+                v -> copiarTexto("pix", pg.codigo, "Código Pix copiado! ✓")));
+        View esp1 = espaco(0); esp1.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        acoes.addView(esp1);
+        acoes.addView(pill("Compartilhar", SURFACE, PRIMARY,
+                v -> compartilharTexto(mensagemCobranca(pg, descricao), "Enviar cobrança Pix")));
+        form.addView(rolavel(acoes));
+        LinearLayout acoes2 = linha();
+        acoes2.addView(pill("Recibo em PDF", SURFACE, PRIMARY,
+                v -> compartilharReciboPdf(pg, titulo, descricao)));
+        form.addView(rolavel(acoes2));
+        form.addView(espaco(6));
+        form.addView(texto("O dinheiro cai direto na sua conta. Quando a pessoa "
+                + "pagar, confira no seu banco e toque em \"Confirmar recebimento\" "
+                + "— aí o Erpocket dá baixa e o valor entra no seu lucro. "
+                + "(Confirmação automática chega na fase Pro.)",
+                12, false, ON_SURFACE_VARIANT));
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(titulo)
+                .setView(rolagem)
+                .setPositiveButton("Confirmar recebimento ✓", null)
+                .setNeutralButton("Cancelar cobrança", null)
+                .setNegativeButton("Fechar", null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                dlg.dismiss();
+                confirmarRecebimento(pg);
+            });
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                db.cancelarPagamento(pg.id);
+                aviso("Cobrança cancelada.");
+                dlg.dismiss();
+                mostrar(telaAtual);
+            });
+        });
+        dlg.show();
+    }
+
+    /** Dono confirma que o dinheiro caiu; baixa automática no caixa. */
+    private void confirmarRecebimento(Db.Pagamento pg) {
+        new AlertDialog.Builder(this)
+                .setTitle("O dinheiro já caiu na sua conta?")
+                .setMessage(brl(pg.valor) + " — confira no app do seu banco antes "
+                        + "de confirmar. Confirmando, o Erpocket dá baixa e o valor "
+                        + "entra no seu lucro.")
+                .setPositiveButton("Sim, recebi ✓", (d, w) -> {
+                    db.confirmarPagamento(pg.id, null);
+                    darBaixaDaCobranca(pg);
+                })
+                .setNeutralButton("Anexar comprovante e confirmar", (d, w) -> {
+                    pagamentoComprovanteId = pg.id;
+                    escolherComprovante();
+                })
+                .setNegativeButton("Ainda não", null)
+                .show();
+    }
+    private void darBaixaDaCobranca(Db.Pagamento pg) {
+        if (pg.lancamentoId > 0) {
+            db.avancarEtapa(pg.lancamentoId, "concluido");
+            aviso("Recebido! " + brl(pg.valor) + " no seu caixa. 🎉");
+        } else if (pg.pedidoMarketId > 0) {
+            Db.PedidoMarket pm = db.pedidoMarketPorId(pg.pedidoMarketId);
+            if (pm != null && !"concluido".equals(pm.status)) {
+                concluirPedido(pm);
+                return;
+            }
+            aviso("Recebido! ✓");
+        } else if (pg.clienteId > 0) {
+            db.darBaixaCliente(pg.clienteId);
+            aviso("Recebido! Contas do cliente baixadas. 🎉");
+        } else {
+            aviso("Recebido! ✓");
+        }
+        mostrar(telaAtual);
+    }
+    private void escolherComprovante() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+        try {
+            startActivityForResult(i, REQ_COMPROVANTE);
+        } catch (Exception e) {
+            aviso("Não achei um app de arquivos/fotos para anexar.");
+        }
+    }
+
+    /** Recibo/cobrança em PDF honesto (não é boleto): dados + QR Pix. */
+    private void compartilharReciboPdf(Db.Pagamento pg, String titulo, String descricao) {
+        try {
+            File arquivo = gerarReciboPdf(pg, descricao);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("application/pdf");
+            i.putExtra(Intent.EXTRA_STREAM, BackupProvider.uriPara(arquivo));
+            i.putExtra(Intent.EXTRA_SUBJECT, "Cobrança " + brl(pg.valor)
+                    + " — " + prefs().getString("nome_negocio", "Seu negócio"));
+            i.putExtra(Intent.EXTRA_TEXT, mensagemCobranca(pg, descricao));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "Enviar cobrança/recibo"));
+        } catch (Exception e) {
+            aviso("Não consegui gerar o PDF. Use Compartilhar (texto com o código).");
+        }
+    }
+    private File gerarReciboPdf(Db.Pagamento pg, String descricao) throws Exception {
+        android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+        android.graphics.pdf.PdfDocument.PageInfo info =
+                new android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create();
+        android.graphics.pdf.PdfDocument.Page pagina = doc.startPage(info);
+        android.graphics.Canvas c = pagina.getCanvas();
+        android.graphics.Paint tinta = new android.graphics.Paint();
+        tinta.setAntiAlias(true);
+        // faixa verde Warm Clarity
+        tinta.setColor(PRIMARY);
+        c.drawRect(0, 0, 595, 110, tinta);
+        tinta.setColor(Color.WHITE);
+        tinta.setTextSize(26);
+        tinta.setTypeface(Typeface.DEFAULT_BOLD);
+        c.drawText("Cobrança / recibo", 48, 58, tinta);
+        tinta.setTextSize(15);
+        tinta.setTypeface(Typeface.DEFAULT);
+        c.drawText(prefs().getString("nome_negocio", "Seu negócio"), 48, 86, tinta);
+        tinta.setColor(ON_SURFACE);
+        tinta.setTextSize(16);
+        float y = 160;
+        if (descricao != null && !descricao.isEmpty()) {
+            for (String linhaTxt : quebrarTexto(descricao, 52)) {
+                c.drawText(linhaTxt, 48, y, tinta); y += 24;
+            }
+            y += 8;
+        }
+        Db.Lancamento l = pg.lancamentoId > 0 ? db.lancamentoPorId(pg.lancamentoId) : null;
+        if (l != null && l.clienteId > 0) {
+            Db.Cliente cl = db.clientePorId(l.clienteId);
+            if (cl != null) { c.drawText("Cliente: " + cl.nome, 48, y, tinta); y += 24; }
+        } else if (pg.clienteId > 0) {
+            Db.Cliente cl = db.clientePorId(pg.clienteId);
+            if (cl != null) { c.drawText("Cliente: " + cl.nome, 48, y, tinta); y += 24; }
+        }
+        if (l != null && l.vencimento != null) {
+            c.drawText("Vencimento: " + formatarData(l.vencimento), 48, y, tinta); y += 24;
+        }
+        c.drawText("Emitido em " + formatarData(Db.hoje()), 48, y, tinta); y += 40;
+        tinta.setColor(PRIMARY);
+        tinta.setTextSize(36);
+        tinta.setTypeface(Typeface.DEFAULT_BOLD);
+        c.drawText(brl(pg.valor), 48, y, tinta);
+        y += 30;
+        tinta.setColor(ON_SURFACE);
+        tinta.setTextSize(15);
+        tinta.setTypeface(Typeface.DEFAULT);
+        c.drawText("Pague com Pix: escaneie o QR ou copie o código abaixo", 48, y, tinta);
+        y += 16;
+        // QR
+        boolean[][] matriz = QrCode.gerar(pg.codigo);
+        int n = matriz.length, margem = 4;
+        float lado = 240f, celula = lado / (n + margem * 2);
+        float qx = 48, qy = y;
+        tinta.setColor(Color.WHITE);
+        c.drawRect(qx, qy, qx + lado, qy + lado, tinta);
+        tinta.setColor(ON_SURFACE);
+        for (int yy = 0; yy < n; yy++)
+            for (int xx = 0; xx < n; xx++)
+                if (matriz[yy][xx])
+                    c.drawRect(qx + (xx + margem) * celula, qy + (yy + margem) * celula,
+                            qx + (xx + margem + 1) * celula + 0.5f,
+                            qy + (yy + margem + 1) * celula + 0.5f, tinta);
+        y += lado + 30;
+        tinta.setTextSize(10);
+        tinta.setColor(ON_SURFACE_VARIANT);
+        for (String linhaTxt : quebrarTexto(pg.codigo, 88)) {
+            c.drawText(linhaTxt, 48, y, tinta); y += 14;
+        }
+        y += 14;
+        tinta.setTextSize(12);
+        c.drawText("Recebedor: " + nomePix() + " • Chave Pix: " + chavePix(), 48, y, tinta);
+        y += 20;
+        c.drawText("Documento gerado pelo Erpocket. Não é boleto bancário — "
+                + "o pagamento é via Pix, direto pra conta do recebedor.", 48, y, tinta);
+        doc.finishPage(pagina);
+        File pasta = new File(getCacheDir(), "backups");
+        if (!pasta.exists()) pasta.mkdirs();
+        File arquivo = new File(pasta, "cobranca-" + pg.id + ".pdf");
+        try (FileOutputStream out = new FileOutputStream(arquivo)) {
+            doc.writeTo(out);
+        }
+        doc.close();
+        return arquivo;
+    }
+    private List<String> quebrarTexto(String texto, int maxChars) {
+        List<String> linhas = new ArrayList<>();
+        String t = texto == null ? "" : texto;
+        while (t.length() > maxChars) {
+            int corte = t.lastIndexOf(' ', maxChars);
+            if (corte < maxChars / 2) corte = maxChars;
+            linhas.add(t.substring(0, corte).trim());
+            t = t.substring(corte).trim();
+        }
+        if (!t.isEmpty()) linhas.add(t);
+        return linhas;
+    }
+
+    // ----- pagar: direcionar pro app do banco, com controle -----
+    private void dialogoPagarConta(Db.Lancamento l) {
+        if (indiceEtapa(l.etapa) < indiceEtapa("liberacao")) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Libere antes de pagar")
+                    .setMessage("Esta conta ainda está na etapa \""
+                            + nomeEtapa(l.etapa, false) + "\". Confira a nota e libere "
+                            + "o pagamento nas etapas — aí o Erpocket direciona você "
+                            + "pro app do banco com o código copiado.")
+                    .setPositiveButton("Entendi", null)
+                    .show();
+            return;
+        }
+        Db.Fornecedor f = l.fornecedorId > 0 ? db.fornecedorPorId(l.fornecedorId) : null;
+        String[] opcoes = f != null && f.chavePix != null && !f.chavePix.trim().isEmpty()
+                ? new String[]{"Pix para a chave de " + f.nome,
+                        "Colar Pix copia e cola do fornecedor",
+                        "Colar linha digitável do boleto"}
+                : new String[]{"Colar Pix copia e cola do fornecedor",
+                        "Colar linha digitável do boleto"};
+        new AlertDialog.Builder(this)
+                .setTitle("Pagar " + brl(l.valor))
+                .setItems(opcoes, (d, qual) -> {
+                    String escolha = opcoes[qual];
+                    if (escolha.startsWith("Pix para a chave")) {
+                        String txid = "ERP" + System.currentTimeMillis();
+                        String codigo = Pix.copiaECola(f.chavePix.trim(), f.nome,
+                                cidadePix(), l.valor, txid);
+                        registrarEDirecionarPagamento(l, "pagamento_pix", codigo, txid);
+                    } else if (escolha.startsWith("Colar Pix")) {
+                        dialogoColarCodigo(l, true);
+                    } else {
+                        dialogoColarCodigo(l, false);
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+    private void dialogoColarCodigo(Db.Lancamento l, boolean ehPix) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto(ehPix
+                ? "Cole o Pix copia e cola que o fornecedor te mandou. "
+                        + "O Erpocket confere o código e o valor antes de direcionar."
+                : "Cole a linha digitável do boleto (os números em cima do "
+                        + "código de barras). O Erpocket confere os dígitos e o valor.",
+                13, false, ON_SURFACE_VARIANT));
+        EditText campoCodigo = campo(ehPix ? "00020126..." : "00000.00000 00000.000000 ...", false);
+        campoCodigo.setMinLines(2);
+        // se já houver algo copiado, oferece colar com um toque
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm.hasPrimaryClip() && cm.getPrimaryClip() != null
+                && cm.getPrimaryClip().getItemCount() > 0) {
+            CharSequence copiado = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (copiado != null && copiado.length() > 20) {
+                LinearLayout lbColar = linha();
+                lbColar.addView(pill("Colar o que está copiado", SURFACE, PRIMARY,
+                        v -> campoCodigo.setText(copiado.toString().trim())));
+                form.addView(lbColar);
+            }
+        }
+        form.addView(campoCodigo);
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        final boolean[] confirmouValor = {false};
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(ehPix ? "Pagar com Pix" : "Pagar boleto")
+                .setView(rolagem)
+                .setPositiveButton("Copiar e abrir o banco", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String codigo = campoCodigo.getText().toString().trim()
+                            .replaceAll("\\s+", ehPix ? "" : " ");
+                    if (ehPix) {
+                        if (!Pix.validarCopiaECola(codigo)) {
+                            mostrarErro(erro, "Esse código Pix não parece válido "
+                                    + "(confira se copiou inteiro). Nada foi registrado.");
+                            return;
+                        }
+                        double valorCodigo = Pix.valorDoCodigo(codigo);
+                        if (valorCodigo > 0 && Math.abs(valorCodigo - l.valor) > 0.005
+                                && !confirmouValor[0]) {
+                            confirmouValor[0] = true;
+                            mostrarErro(erro, "Atenção: o código é de " + brl(valorCodigo)
+                                    + ", mas a conta é de " + brl(l.valor)
+                                    + ". Se estiver certo assim, toque de novo.");
+                            return;
+                        }
+                        dlg.dismiss();
+                        registrarEDirecionarPagamento(l, "pagamento_pix", codigo, "");
+                    } else {
+                        String digitos = codigo.replaceAll("\\D", "");
+                        if (!Pix.validarLinhaDigitavel(digitos)) {
+                            mostrarErro(erro, "Essa linha digitável não confere "
+                                    + "(dígitos verificadores). Confira os números "
+                                    + "do boleto. Nada foi registrado.");
+                            return;
+                        }
+                        double valorBoleto = Pix.valorDoBoleto(digitos);
+                        if (valorBoleto > 0 && Math.abs(valorBoleto - l.valor) > 0.005
+                                && !confirmouValor[0]) {
+                            confirmouValor[0] = true;
+                            mostrarErro(erro, "Atenção: o boleto é de " + brl(valorBoleto)
+                                    + ", mas a conta é de " + brl(l.valor)
+                                    + ". Se estiver certo assim, toque de novo.");
+                            return;
+                        }
+                        dlg.dismiss();
+                        registrarEDirecionarPagamento(l, "boleto",
+                                Pix.formatarLinhaDigitavel(digitos), "");
+                    }
+                }));
+        dlg.show();
+    }
+    private void registrarEDirecionarPagamento(Db.Lancamento l, String tipo,
+                                               String codigo, String txid) {
+        Db.Pagamento pg = new Db.Pagamento();
+        pg.lancamentoId = l.id;
+        pg.tipo = tipo;
+        pg.codigo = codigo;
+        pg.valor = l.valor;
+        pg.txid = txid == null ? "" : txid;
+        pg.id = db.addPagamento(pg);
+        copiarTexto("pagamento", codigo, null);
+        prefs().edit().putLong("pagamento_aguardando_confirmacao", pg.id)
+                .putLong("pagamento_aguardando_desde", System.currentTimeMillis())
+                .apply();
+        abrirAppBanco(codigo, "boleto".equals(tipo));
+    }
+    /** Apps de banco conhecidos: [pacote, nome bonito]. */
+    private static final String[][] BANCOS = {
+            {"com.nu.production", "Nubank"},
+            {"br.com.itau", "Itaú"},
+            {"com.itau", "Itaú"},
+            {"br.com.bradesco", "Bradesco"},
+            {"br.com.bb.android", "Banco do Brasil"},
+            {"br.gov.caixa.tem", "Caixa Tem"},
+            {"br.com.gabba.Caixa", "Caixa"},
+            {"com.santander.app", "Santander"},
+            {"br.com.intermedium", "Inter"},
+            {"com.c6bank.app", "C6 Bank"},
+            {"com.picpay", "PicPay"},
+            {"com.mercadolibre", "Mercado Pago"},
+            {"br.com.neon", "Neon"},
+            {"br.com.original.bank", "Original"},
+            {"br.com.sicoobnet", "Sicoob"},
+            {"br.com.sicredi.app", "Sicredi"},
+            {"br.com.banrisul", "Banrisul"},
+            {"br.com.next", "next"},
+            {"br.com.uol.ps.myaccount", "PagBank"},
+            {"com.btgpactual.banking", "BTG"},
+            {"br.com.agi", "Agibank"},
+    };
+    private void abrirAppBanco(String codigo, boolean boleto) {
+        List<String[]> instalados = new ArrayList<>();
+        java.util.Set<String> nomesVistos = new java.util.HashSet<>();
+        for (String[] banco : BANCOS) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(banco[0]);
+            if (launch != null && nomesVistos.add(banco[1]))
+                instalados.add(new String[]{banco[0], banco[1]});
+        }
+        String instrucao = boleto
+                ? "Linha digitável copiada! No app do banco: Pagamentos → Boleto → "
+                        + "colar a linha digitável."
+                : "Código Pix copiado! No app do banco: Pix → Copia e Cola → colar.";
+        if (instalados.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Código copiado ✓")
+                    .setMessage(instrucao + "\n\nAbra o app do seu banco, pague e "
+                            + "volte aqui — o Erpocket pergunta se pagou e dá baixa.")
+                    .setPositiveButton("Entendi", (d, w) -> prefs().edit()
+                            .remove("pagamento_aguardando_confirmacao")
+                            .remove("pagamento_aguardando_desde").apply())
+                    .show();
+            return;
+        }
+        String[] nomes = new String[instalados.size()];
+        for (int i = 0; i < instalados.size(); i++) nomes[i] = instalados.get(i)[1];
+        new AlertDialog.Builder(this)
+                .setTitle("Abrir qual banco?")
+                .setMessage(instrucao)
+                .setItems(nomes, (d, qual) -> {
+                    Intent launch = getPackageManager()
+                            .getLaunchIntentForPackage(instalados.get(qual)[0]);
+                    try {
+                        startActivity(launch);
+                        aviso("Código copiado — cole no " + nomes[qual] + " e pague. "
+                                + "Depois volte aqui. ✓");
+                    } catch (Exception e) {
+                        aviso("Não consegui abrir o " + nomes[qual]
+                                + ". Abra manualmente — o código já está copiado.");
+                    }
+                })
+                .setNegativeButton("Agora não", (d, w) -> prefs().edit()
+                        .remove("pagamento_aguardando_confirmacao")
+                        .remove("pagamento_aguardando_desde").apply())
+                .show();
+    }
+    /** Ao voltar do banco, pergunta se pagou e dá baixa com comprovante. */
+    @Override protected void onResume() {
+        super.onResume();
+        long id = prefs().getLong("pagamento_aguardando_confirmacao", 0);
+        long desde = prefs().getLong("pagamento_aguardando_desde", 0);
+        if (id <= 0 || System.currentTimeMillis() - desde < 3000) return;
+        prefs().edit().remove("pagamento_aguardando_confirmacao")
+                .remove("pagamento_aguardando_desde").apply();
+        Db.Pagamento pg = db.pagamentoPorId(id);
+        if (pg == null || !"aguardando".equals(pg.status)) return;
+        Db.Lancamento l = pg.lancamentoId > 0 ? db.lancamentoPorId(pg.lancamentoId) : null;
+        new AlertDialog.Builder(this)
+                .setTitle("Pagou?")
+                .setMessage((l == null ? "Pagamento" : l.descricao) + " • " + brl(pg.valor)
+                        + "\n\nSe o pagamento foi feito no banco, confirmo aqui e "
+                        + "dou baixa na conta.")
+                .setPositiveButton("Sim, dar baixa ✓", (d, w) -> {
+                    db.confirmarPagamento(pg.id, null);
+                    if (l != null) db.avancarEtapa(l.id, "concluido");
+                    aviso("Pago e baixado! ✓");
+                    mostrar(telaAtual);
+                })
+                .setNeutralButton("Anexar comprovante e dar baixa", (d, w) -> {
+                    pagamentoComprovanteId = pg.id;
+                    escolherComprovante();
+                })
+                .setNegativeButton("Ainda não", null)
+                .show();
+    }
+    /** Histórico de cobranças/pagamentos de uma conta, no detalhe. */
+    private void adicionarHistoricoPagamentos(Db.Lancamento l) {
+        List<Db.Pagamento> lista = db.pagamentosDoLancamento(l.id);
+        if (lista.isEmpty()) return;
+        content.addView(texto("Cobranças e pagamentos", 17, true, ON_SURFACE));
+        for (Db.Pagamento pg : lista) {
+            LinearLayout c = card(SURFACE, 16);
+            String tipoNome = "cobranca_pix".equals(pg.tipo) ? "Cobrança Pix gerada"
+                    : "boleto".equals(pg.tipo) ? "Boleto direcionado ao banco"
+                    : "Pagamento Pix direcionado ao banco";
+            String statusNome = "confirmado".equals(pg.status) ? "confirmado ✓"
+                    : "cancelado".equals(pg.status) ? "cancelado" : "aguardando";
+            c.addView(texto(tipoNome + " • " + brl(pg.valor), 14, true, ON_SURFACE));
+            c.addView(texto("Gerado em " + formatarData(pg.dataCriacao) + " • " + statusNome
+                    + ("confirmado".equals(pg.status) && pg.dataConfirmacao != null
+                            && !pg.dataConfirmacao.isEmpty()
+                            ? " em " + formatarData(pg.dataConfirmacao) : "")
+                    + (pg.comprovanteNome != null && !pg.comprovanteNome.isEmpty()
+                            ? " • comprovante: " + nomeAnexoBonito(pg.comprovanteNome) : ""),
+                    12, false, ON_SURFACE_VARIANT));
+            if ("aguardando".equals(pg.status) && !l.pago) {
+                c.addView(espaco(6));
+                LinearLayout lb = linha();
+                if ("cobranca_pix".equals(pg.tipo)) {
+                    lb.addView(pill("Ver QR / código", SURFACE, PRIMARY,
+                            v -> dialogoCobranca(pg, "Cobrança Pix", l.descricao)));
+                    View esp = espaco(0);
+                    esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+                    lb.addView(esp);
+                    lb.addView(pill("Confirmar recebimento", SURFACE, PRIMARY,
+                            v -> confirmarRecebimento(pg)));
+                } else {
+                    lb.addView(pill("Copiar código", SURFACE, PRIMARY,
+                            v -> copiarTexto("pagamento", pg.codigo, "Código copiado! ✓")));
+                    View esp = espaco(0);
+                    esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+                    lb.addView(esp);
+                    lb.addView(pill("Já paguei, dar baixa", SURFACE, PRIMARY, v -> {
+                        db.confirmarPagamento(pg.id, null);
+                        db.avancarEtapa(l.id, "concluido");
+                        aviso("Pago e baixado! ✓");
+                        mostrar("contas");
+                    }));
+                }
+                c.addView(rolavel(lb));
+            }
+            content.addView(c);
+        }
+    }
+
     // ---------- backup: exportar / compartilhar / importar ----------
     private String gerarBackupJson() {
         try {
@@ -3761,7 +4588,33 @@ public class MainActivity extends Activity {
             return;
         }
         Uri uri = dados.getData();
-        if (req == REQ_ANEXO) {
+        if (req == REQ_COMPROVANTE) {
+            Db.Pagamento pg = db.pagamentoPorId(pagamentoComprovanteId);
+            pagamentoComprovanteId = 0;
+            if (pg == null) return;
+            try {
+                String nomeOriginal = nomeDoArquivo(uri);
+                String seguro = nomeOriginal.replaceAll("[^A-Za-z0-9._-]", "_");
+                String nomeFinal = "comp" + pg.id + "_" + seguro;
+                File destino = new File(pastaAnexos(), nomeFinal);
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(destino)) {
+                    byte[] pedaco = new byte[8192];
+                    int n;
+                    while ((n = in.read(pedaco)) > 0) out.write(pedaco, 0, n);
+                }
+                db.confirmarPagamento(pg.id, nomeFinal);
+                if ("cobranca_pix".equals(pg.tipo)) {
+                    darBaixaDaCobranca(pg);
+                } else {
+                    if (pg.lancamentoId > 0) db.avancarEtapa(pg.lancamentoId, "concluido");
+                    aviso("Pago, com comprovante guardado! ✓");
+                    mostrar(telaAtual);
+                }
+            } catch (Exception e) {
+                aviso("Não consegui anexar o comprovante. Tente outro arquivo.");
+            }
+        } else if (req == REQ_ANEXO) {
             Db.Lancamento l = db.lancamentoPorId(contaDetalheId);
             if (l == null) return;
             try {
@@ -3946,6 +4799,7 @@ public class MainActivity extends Activity {
         pedidoDetalheId = 0;
         importacaoPendente = null;
         resetAposExportar = false;
+        pagamentoComprovanteId = 0;
         aviso(comExemplos
                 ? "Tudo apagado. Recomeçando com dados de exemplo. 🌱"
                 : "Tudo apagado. Recomeçando do zero. 🌱");
@@ -3981,7 +4835,8 @@ public class MainActivity extends Activity {
         if (d == null) return;
         try {
             db.substituirTudo(d.produtos, d.clientes, d.lancamentos, d.pedidos,
-                    d.fornecedores, d.historico, d.resgates, d.pedidosMarket);
+                    d.fornecedores, d.historico, d.resgates, d.pedidosMarket,
+                    d.pagamentos);
             // anexos antigos saem; entram só os que vieram no backup
             apagarPasta(pastaAnexos());
             // restaura anexos de nota fiscal que vieram no backup

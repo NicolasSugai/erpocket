@@ -14,6 +14,9 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 5 (v0.7): tudo do formato 4 + pagamentos Pix/boleto, chave Pix
+ * do fornecedor e a chave Pix do dono nas configurações (ATENÇÃO: a chave
+ * Pix vai dentro do arquivo de backup — guarde o backup com cuidado).
  * Formato 4 (v0.6): tudo do formato 3 + e-mail do cliente.
  * Formato 3 (v0.5): tudo do formato 2 + item arquivado, itens do pedido
  * (vários itens por pedido) e grupo de compra da fidelidade.
@@ -21,7 +24,7 @@ import java.util.Locale;
  * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
  * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
  * por arquivo; acima disso vai só o nome, e o resumo avisa).
- * A leitura aceita os formatos 1, 2, 3 e 4.
+ * A leitura aceita os formatos 1, 2, 3, 4 e 5.
  *
  * Formato 1 (v0.3):
  * {
@@ -36,8 +39,8 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 4;
-    public static final String VERSAO_APP = "0.6";
+    public static final int FORMATO = 5;
+    public static final String VERSAO_APP = "0.7";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -52,6 +55,7 @@ public class Backup {
         public final List<Db.EtapaHistorico> historico = new ArrayList<>();
         public final List<Db.Resgate> resgates = new ArrayList<>();
         public final List<Db.PedidoMarket> pedidosMarket = new ArrayList<>();
+        public final List<Db.Pagamento> pagamentos = new ArrayList<>();
         /** nome do arquivo -> conteúdo base64 (anexos de nota fiscal). */
         public final java.util.Map<String, String> anexos = new java.util.HashMap<>();
         public int anexosSemConteudo = 0;
@@ -71,6 +75,8 @@ public class Backup {
                 s.append("\n• ").append(fornecedores.size()).append(" fornecedores");
             if (!pedidosMarket.isEmpty())
                 s.append("\n• ").append(pedidosMarket.size()).append(" pedidos de marketplace");
+            if (!pagamentos.isEmpty())
+                s.append("\n• ").append(pagamentos.size()).append(" cobrança(s)/pagamento(s) Pix/boleto");
             if (!anexos.isEmpty())
                 s.append("\n• ").append(anexos.size()).append(" nota(s) fiscal(is) anexada(s)");
             if (anexosSemConteudo > 0)
@@ -92,7 +98,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 5);
+        raiz.put("schema", 6);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -107,6 +113,10 @@ public class Backup {
         config.put("promo_brinde", prefs.getString("promo_brinde", ""));
         config.put("promo_validade", prefs.getString("promo_validade", ""));
         config.put("avisos_sistema", prefs.getBoolean("avisos_sistema", true));
+        // chave Pix do dono vai no backup (avisado na tela de backup)
+        config.put("pix_chave", prefs.getString("pix_chave", ""));
+        config.put("pix_nome", prefs.getString("pix_nome", ""));
+        config.put("pix_cidade", prefs.getString("pix_cidade", ""));
         for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
                 "aviso_pedidos", "aviso_liberacao"})
             config.put(k, prefs.getBoolean(k, true));
@@ -177,6 +187,7 @@ public class Backup {
             JSONObject o = new JSONObject();
             o.put("id", f.id); o.put("nome", nulo(f.nome));
             o.put("contato", nulo(f.contato)); o.put("documento", nulo(f.documento));
+            o.put("chave_pix", nulo(f.chavePix));
             o.put("exemplo", f.exemplo);
             fornecedores.put(o);
         }
@@ -214,6 +225,22 @@ public class Backup {
             pedidosMarket.put(o);
         }
         raiz.put("pedidos_market", pedidosMarket);
+
+        JSONArray pagamentos = new JSONArray();
+        for (Db.Pagamento pg : db.pagamentos()) {
+            JSONObject o = new JSONObject();
+            o.put("id", pg.id); o.put("lancamento_id", pg.lancamentoId);
+            o.put("pedido_market_id", pg.pedidoMarketId);
+            o.put("cliente_id", pg.clienteId);
+            o.put("tipo", nulo(pg.tipo)); o.put("codigo", nulo(pg.codigo));
+            o.put("valor", pg.valor); o.put("status", nulo(pg.status));
+            o.put("data_criacao", nulo(pg.dataCriacao));
+            o.put("data_confirmacao", nulo(pg.dataConfirmacao));
+            o.put("comprovante_nome", nulo(pg.comprovanteNome));
+            o.put("txid", nulo(pg.txid));
+            pagamentos.put(o);
+        }
+        raiz.put("pagamentos", pagamentos);
 
         return raiz.toString(2);
     }
@@ -254,6 +281,13 @@ public class Backup {
             d.configExtra.put("promo_brinde", config.optString("promo_brinde", ""));
             d.configExtra.put("promo_validade", config.optString("promo_validade", ""));
             d.configExtra.put("avisos_sistema", config.optBoolean("avisos_sistema", true));
+            // backup antigo (sem Pix) não apaga a chave já cadastrada
+            if (config.has("pix_chave"))
+                d.configExtra.put("pix_chave", config.optString("pix_chave", ""));
+            if (config.has("pix_nome"))
+                d.configExtra.put("pix_nome", config.optString("pix_nome", ""));
+            if (config.has("pix_cidade"))
+                d.configExtra.put("pix_cidade", config.optString("pix_cidade", ""));
             for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
                     "aviso_pedidos", "aviso_liberacao"})
                 d.configExtra.put(k, config.optBoolean(k, true));
@@ -337,6 +371,7 @@ public class Backup {
                 f.nome = textoObrigatorio(o, "nome");
                 f.contato = o.optString("contato", "");
                 f.documento = o.optString("documento", "");
+                f.chavePix = o.optString("chave_pix", "");
                 f.exemplo = o.optBoolean("exemplo", false);
                 d.fornecedores.add(f);
             }
@@ -380,6 +415,27 @@ public class Backup {
                 pm.itensJson = o.optString("itens", "");
                 pm.exemplo = o.optBoolean("exemplo", false);
                 d.pedidosMarket.add(pm);
+            }
+            JSONArray pagamentos = raiz.optJSONArray("pagamentos");
+            if (pagamentos != null) for (int i = 0; i < pagamentos.length(); i++) {
+                JSONObject o = pagamentos.getJSONObject(i);
+                Db.Pagamento pg = new Db.Pagamento();
+                pg.id = o.optLong("id", 0);
+                pg.lancamentoId = o.optLong("lancamento_id", 0);
+                pg.pedidoMarketId = o.optLong("pedido_market_id", 0);
+                pg.clienteId = o.optLong("cliente_id", 0);
+                pg.tipo = o.optString("tipo", "");
+                pg.codigo = o.optString("codigo", "");
+                pg.valor = o.optDouble("valor", 0);
+                pg.status = o.optString("status", "aguardando");
+                pg.dataCriacao = o.optString("data_criacao", "");
+                pg.dataConfirmacao = o.optString("data_confirmacao", "");
+                pg.comprovanteNome = o.optString("comprovante_nome", "");
+                pg.txid = o.optString("txid", "")
+                        .replaceAll("[^A-Za-z0-9._-]", "_");
+                pg.comprovanteNome = pg.comprovanteNome
+                        .replaceAll("[^A-Za-z0-9._-]", "_");
+                d.pagamentos.add(pg);
             }
         } catch (IllegalArgumentException e) {
             throw e;

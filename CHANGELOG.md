@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.7.0] - 2026-12-15
+
+Pagamento de verdade, do jeito mais simples que dá controle real —
+sem gateway, sem conta, sem custo, offline. O dinheiro anda direto
+entre os bancos; o Erpocket gera, direciona e controla:
+
+- **Receber com Pix**: cadastre sua chave Pix em Configurações
+  (CPF/CNPJ, e-mail, telefone ou aleatória) e o app gera a cobrança
+  **Pix copia e cola (BR Code)** com valor + **QR Code desenhado no
+  aparelho**, nas vendas ("Pix — gerar cobrança"), contas a receber,
+  pedidos e no card do cliente. Copiar, compartilhar (WhatsApp) ou
+  mostrar o QR; quando o dinheiro cair, você confirma (com
+  comprovante opcional) e a baixa entra no caixa/lucro sozinha.
+  Lembrete gentil já vai com o código Pix na mensagem
+- **Pagar direcionado ao banco**: numa conta a pagar já liberada,
+  cole o Pix copia e cola do fornecedor, use a **chave Pix salva do
+  fornecedor** ou cole a **linha digitável do boleto** — o app confere
+  código/dígitos e valor, copia, abre o app do seu banco e, na volta,
+  pergunta "Pagou?" para dar baixa com comprovante
+- **Recibo/cobrança em PDF** compartilhável, com dados da venda e QR
+  Pix. Boleto bancário registrado exige banco/gateway e chega na fase
+  Pro — o app não finge gerar boleto
+- **Controle**: toda cobrança/pagamento fica registrado e ligado à
+  venda/conta (gerado → aguardando → confirmado, com comprovante),
+  aparece no detalhe da conta e nos Avisos; só entra nos relatórios
+  quando confirmado. Banco v6, backup formato 5 (a chave Pix vai no
+  backup — o app avisa); formatos 1–4 continuam importáveis
+- Gerador QR e BR Code em Java puro, sem dependências, validados
+  localmente (CRC, campos EMV e decodificação do QR nas versões 1–40)
+
 ## [0.6.0] - 2026-12-15
 
 Clientes no Catálogo + auditoria completa antes da entrega:

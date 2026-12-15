@@ -14,7 +14,7 @@ import java.io.FileNotFoundException;
 /**
  * Provedor mínimo para compartilhar o arquivo de backup (WhatsApp, Drive,
  * e-mail…) sem dependência externa. Serve apenas arquivos da pasta
- * cache/backups, somente leitura, com permissão temporária por intent.
+ * cache/backups (backup e recibo de cobrança em PDF), somente leitura, com permissão temporária por intent.
  */
 public class BackupProvider extends ContentProvider {
 
@@ -46,7 +46,12 @@ public class BackupProvider extends ContentProvider {
                 ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
-    @Override public String getType(Uri uri) { return "application/json"; }
+    @Override public String getType(Uri uri) {
+        String nome = uri.getLastPathSegment();
+        if (nome != null && nome.toLowerCase().endsWith(".pdf"))
+            return "application/pdf";
+        return "application/json";
+    }
 
     @Override public Cursor query(Uri uri, String[] proj, String sel,
                                   String[] args, String ordem) {

@@ -35,7 +35,7 @@ Requer Android. Não precisa de conta, e-mail nem internet para usar.
 - Quem mistura o dinheiro de casa com o da empresa e quer separar
 - Quem tem medo de estourar o limite do MEI sem perceber
 
-## O que ele faz hoje (v0.6, grátis)
+## O que ele faz hoje (v0.7, grátis)
 
 - **"Sobrou pra mim este mês"** na tela inicial, com meta do mês,
   faturamento, custos, a receber e margem média (Hoje / 7 dias / Este mês)
@@ -50,6 +50,12 @@ Requer Android. Não precisa de conta, e-mail nem internet para usar.
   em aberto, lembrete gentil pronto pra copiar e colar no WhatsApp
 - **A pagar / A receber com etapas:** pedido → anexar nota → conferir →
   liberar → pago/recebido, em linguagem simples
+- **Pix de verdade, sem gateway:** cadastre sua chave e o app gera a
+  cobrança (QR + copia e cola) nas vendas, contas e pedidos — o
+  dinheiro cai direto na sua conta e você confirma o recebimento no
+  app, que dá baixa no caixa. Para pagar, ele confere o Pix do
+  fornecedor ou a linha digitável do boleto, copia e abre o app do
+  seu banco. Recibo/cobrança em PDF com QR incluso
 - **Pedidos com vários itens**, do catálogo ou avulsos, com total calculado
 - **Precificação "Quanto cobrar?":** custo + taxa de cartão/marketplace +
   lucro desejado = preço sugerido, sem precificar no chute
@@ -76,7 +82,8 @@ Requer Android. Não precisa de conta, e-mail nem internet para usar.
 | Conta, nuvem e sincronização entre aparelhos | — | 🔜 planejado |
 | Backup automático | — | 🔜 planejado |
 | Pedidos Mercado Livre/Shopee automáticos | manual | 🔜 planejado |
-| Cobrança Pix com baixa automática | — | 🔜 planejado |
+| Cobrança Pix gerada no app (confirmação manual) | ✅ | ✅ |
+| Baixa automática da cobrança Pix | — | 🔜 planejado |
 | Nota fiscal | — | 🔜 planejado, depois dos primeiros pagantes |
 | Suporte | Issues do GitHub | prioritário (planejado) |
 
