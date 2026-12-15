@@ -1,5 +1,7 @@
 package br.erpocket.app;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -7,21 +9,28 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -29,6 +38,12 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,13 +53,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Erpocket v0.2 — design "Warm Clarity" (Google Stitch).
- * Telas: Relatórios, Lançamento Rápido, Gestão de Clientes, Catálogo.
- * Radar MEI, calculadora de preço e lista de lançamentos seguem acessíveis.
+ * Erpocket v0.3 — design "Warm Clarity" (Google Stitch).
+ * Telas: Relatórios, Lançamento Rápido, Gestão de Clientes, Catálogo e
+ * Configurações (backup exportável/importável). Layout responsivo e
+ * animações leves; Radar MEI, calculadora e lançamentos seguem acessíveis.
  */
 public class MainActivity extends Activity {
 
     private Db db;
+    private ScrollView scrollView;
     private LinearLayout content;
     private LinearLayout navBar;
     private String telaAtual = "relatorios";
@@ -62,6 +79,10 @@ public class MainActivity extends Activity {
     private int qtdLanc = 1;
     private String lancNome = "", lancCusto = "", lancPreco = "";
     private double precificarCusto = 0;
+    private Backup.Dados importacaoPendente; // aguardando confirmação/exportação prévia
+
+    private static final int REQ_EXPORTAR = 1001;
+    private static final int REQ_IMPORTAR = 1002;
 
     // ---- tokens Warm Clarity ----
     private static final int PRIMARY = Color.parseColor("#006B5E");
@@ -89,6 +110,55 @@ public class MainActivity extends Activity {
     private void aviso(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     private SharedPreferences prefs() { return getSharedPreferences("erpocket", MODE_PRIVATE); }
 
+    // ---------- responsivo + animações leves ----------
+    /** Largura útil da tela em dp (320 = celular pequeno, 480+ = grande). */
+    private int larguraDp() { return getResources().getConfiguration().screenWidthDp; }
+    private boolean telaEstreita() { return larguraDp() < 360; }
+
+    /** Respeita "remover animações" do sistema (escala do animador = 0). */
+    private boolean animacoesAtivas() {
+        try {
+            return Settings.Global.getFloat(getContentResolver(),
+                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
+        } catch (Exception e) { return true; }
+    }
+    /** Entrada escalonada discreta dos blocos da tela (~200ms, sem travar). */
+    private void animarEntrada() {
+        if (!animacoesAtivas()) return;
+        int n = Math.min(content.getChildCount(), 10);
+        for (int i = 0; i < n; i++) {
+            View v = content.getChildAt(i);
+            v.setAlpha(0f);
+            v.setTranslationY(dp(14));
+            v.animate().alpha(1f).translationY(0f)
+                    .setDuration(220).setStartDelay(i * 35L)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
+    }
+    /** Ripple de toque recortado no raio do componente. */
+    private Drawable ripple(int raioDp) {
+        GradientDrawable mascara = new GradientDrawable();
+        mascara.setColor(Color.WHITE);
+        mascara.setCornerRadius(dp(raioDp));
+        return new RippleDrawable(
+                ColorStateList.valueOf(Color.argb(38, 0, 107, 94)), null, mascara);
+    }
+    /** Nome em uma linha com reticências (nunca estoura o card). */
+    private TextView textoUmaLinha(String s, float tamanho, boolean negrito, int cor) {
+        TextView t = texto(s, tamanho, negrito, cor);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+    /** Linha de chips que rola na horizontal em telas estreitas/fonte grande. */
+    private HorizontalScrollView rolavel(LinearLayout linhaChips) {
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.setHorizontalScrollBarEnabled(false);
+        h.addView(linhaChips);
+        return h;
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         db = new Db(this);
@@ -98,13 +168,12 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACKGROUND);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+        scrollView = new ScrollView(this);
+        scrollView.setFillViewport(true);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(18), dp(18), dp(28));
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        scrollView.addView(content);
+        root.addView(scrollView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         navBar = montarNav();
         root.addView(navBar);
@@ -114,7 +183,13 @@ public class MainActivity extends Activity {
 
     private void mostrar(String tela) {
         telaAtual = tela;
+        // responsivo: margem lateral cresce em telas largas (conteúdo centrado,
+        // no máximo ~560dp), encolhe um pouco nas estreitas
+        int lateral = larguraDp() > 600 ? (larguraDp() - 560) / 2
+                : telaEstreita() ? 14 : 18;
+        content.setPadding(dp(lateral), dp(18), dp(lateral), dp(28));
         content.removeAllViews();
+        scrollView.scrollTo(0, 0);
         boolean comNav = tela.equals("relatorios") || tela.equals("catalogo");
         navBar.setVisibility(comNav ? View.VISIBLE : View.GONE);
         atualizarNav();
@@ -125,8 +200,10 @@ public class MainActivity extends Activity {
             case "dinheiro": telaDinheiro(); break;
             case "precificar": telaPrecificar(); break;
             case "mei": telaMei(); break;
+            case "config": telaConfig(); break;
             default: telaRelatorios();
         }
+        animarEntrada();
     }
 
     // ---------- bottom nav (Relatórios / Lançar / Catálogo) ----------
@@ -144,6 +221,8 @@ public class MainActivity extends Activity {
         navRelIcon = texto("▤", 20, true, PRIMARY); navRelIcon.setGravity(Gravity.CENTER);
         navRelLabel = texto("Relatórios", 12, true, PRIMARY); navRelLabel.setGravity(Gravity.CENTER);
         rel.addView(navRelIcon); rel.addView(navRelLabel);
+        rel.setMinimumHeight(dp(52));
+        rel.setForeground(ripple(16));
         rel.setOnClickListener(v -> mostrar("relatorios"));
         nav.addView(rel, new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -158,6 +237,8 @@ public class MainActivity extends Activity {
         TextView labLanc = texto("Lançar", 12, true, ON_SURFACE_VARIANT);
         labLanc.setGravity(Gravity.CENTER);
         meio.addView(mais); meio.addView(labLanc);
+        meio.setMinimumHeight(dp(52));
+        meio.setForeground(ripple(16));
         meio.setOnClickListener(v -> { tipoLanc = "produto"; mostrar("lancar"); });
         nav.addView(meio, new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -167,6 +248,8 @@ public class MainActivity extends Activity {
         navCatIcon = texto("▦", 20, true, OUTLINE); navCatIcon.setGravity(Gravity.CENTER);
         navCatLabel = texto("Catálogo", 12, true, OUTLINE); navCatLabel.setGravity(Gravity.CENTER);
         cat.addView(navCatIcon); cat.addView(navCatLabel);
+        cat.setMinimumHeight(dp(52));
+        cat.setForeground(ripple(16));
         cat.setOnClickListener(v -> mostrar("catalogo"));
         nav.addView(cat, new LinearLayout.LayoutParams(0, -2, 1));
         return nav;
@@ -226,7 +309,8 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setBackground(rounded(fundo, 999, fundo == SURFACE ? OUTLINE_VARIANT : 0, fundo == SURFACE ? 1 : 0));
         t.setPadding(dp(16), dp(10), dp(16), dp(10));
-        if (acao != null) t.setOnClickListener(acao);
+        t.setMinHeight(dp(48));
+        if (acao != null) { t.setForeground(ripple(999)); t.setOnClickListener(acao); }
         return t;
     }
     private TextView cta(String s, View.OnClickListener acao) {
@@ -234,6 +318,8 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setBackground(rounded(PRIMARY, 999, 0, 0));
         t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setMinHeight(dp(52));
+        t.setForeground(ripple(999));
         t.setOnClickListener(acao);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(12), 0, dp(6));
@@ -246,6 +332,8 @@ public class MainActivity extends Activity {
         t.setBackground(rounded(selecionado ? MENTA_CLARA : SURFACE, 999,
                 selecionado ? PRIMARY_CONTAINER : OUTLINE_VARIANT, 1));
         t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        t.setMinHeight(dp(48));
+        if (acao != null) t.setForeground(ripple(999));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.setMargins(0, 0, dp(8), 0);
         t.setLayoutParams(lp);
@@ -266,6 +354,8 @@ public class MainActivity extends Activity {
             TextView t = texto(rotulos[i], 14, i == selecionado, i == selecionado ? PRIMARY : ON_SURFACE_VARIANT);
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(8), dp(9), dp(8), dp(9));
+            t.setMinHeight(dp(48));
+            t.setForeground(ripple(999));
             if (i == selecionado) t.setBackground(rounded(Color.WHITE, 999, 0, 0));
             t.setOnClickListener(v -> aoTocar.accept(idx));
             trilho.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -316,12 +406,21 @@ public class MainActivity extends Activity {
         LinearLayout nomes = new LinearLayout(this);
         nomes.setOrientation(LinearLayout.VERTICAL);
         nomes.setPadding(dp(12), 0, 0, 0);
-        nomes.addView(texto("ERPOCKET", 18, true, ON_SURFACE));
+        nomes.addView(textoUmaLinha("ERPOCKET", 18, true, ON_SURFACE));
         String negocio = prefs().getString("nome_negocio", "Seu negócio");
-        TextView sub = texto(negocio + "  ✎", 13, false, ON_SURFACE_VARIANT);
+        TextView sub = textoUmaLinha(negocio + "  ✎", 13, false, ON_SURFACE_VARIANT);
         sub.setOnClickListener(v -> dialogoNomeNegocio());
         nomes.addView(sub);
         topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
+        // engrenagem discreta: Configurações (backup etc.) sem poluir a operação
+        TextView engrenagem = texto("⚙", 20, false, ON_SURFACE_VARIANT);
+        engrenagem.setGravity(Gravity.CENTER);
+        engrenagem.setMinWidth(dp(48));
+        engrenagem.setMinHeight(dp(48));
+        engrenagem.setForeground(ripple(999));
+        engrenagem.setContentDescription("Configurações");
+        engrenagem.setOnClickListener(v -> mostrar("config"));
+        topo.addView(engrenagem);
         topo.addView(pill("+ Lançar", PRIMARY, Color.WHITE, v -> { tipoLanc = "produto"; mostrar("lancar"); }));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 0, 0, dp(10));
@@ -350,7 +449,10 @@ public class MainActivity extends Activity {
     private View cabecalhoFluxo(String titulo, String subtitulo, String destinoVoltar, View acaoDireita) {
         LinearLayout cab = linha();
         TextView voltar = texto("←", 24, true, ON_SURFACE);
-        voltar.setPadding(0, 0, dp(14), 0);
+        voltar.setPadding(0, dp(8), dp(16), dp(8));
+        voltar.setMinWidth(dp(48));
+        voltar.setMinHeight(dp(48));
+        voltar.setForeground(ripple(999));
         voltar.setOnClickListener(v -> mostrar(destinoVoltar));
         cab.addView(voltar);
         LinearLayout textos = new LinearLayout(this);
@@ -381,7 +483,7 @@ public class MainActivity extends Activity {
             final int idx = i;
             chips.addView(chip(rotulos[i], periodo == i, v -> { periodo = idx; mostrar("relatorios"); }));
         }
-        content.addView(chips);
+        content.addView(rolavel(chips));
         content.addView(espaco(6));
 
         String[] iv = intervaloPeriodo();
@@ -413,7 +515,19 @@ public class MainActivity extends Activity {
         chipVar.setPadding(dp(10), dp(5), dp(10), dp(5));
         linhaTopo.addView(chipVar);
         heroi.addView(linhaTopo);
-        heroi.addView(texto(brl(lucro), 34, true, Color.WHITE));
+        TextView valorHeroi = texto(brl(lucro), 34, true, Color.WHITE);
+        valorHeroi.setSingleLine(true);
+        valorHeroi.setAutoSizeTextTypeUniformWithConfiguration(20, 34, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        heroi.addView(valorHeroi);
+        if (animacoesAtivas() && lucro != 0) {
+            ValueAnimator contagem = ValueAnimator.ofFloat(0f, (float) lucro);
+            contagem.setDuration(650);
+            contagem.setInterpolator(new DecelerateInterpolator());
+            contagem.addUpdateListener(a ->
+                    valorHeroi.setText(brl(((Float) a.getAnimatedValue()).doubleValue())));
+            contagem.start();
+        }
         heroi.addView(texto(periodo == 0 ? "hoje" : periodo == 1 ? "nos últimos 7 dias" : "este mês",
                 13, false, PRIMARY_CONTAINER));
         heroi.addView(espaco(10));
@@ -428,43 +542,41 @@ public class MainActivity extends Activity {
         heroi.addView(linhaMeta);
         ProgressBar barra = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         barra.setMax(100);
-        barra.setProgress((int) pctMeta);
+        barra.setProgress(animacoesAtivas() ? 0 : (int) pctMeta);
         barra.getProgressDrawable().setColorFilter(TERTIARY, android.graphics.PorterDuff.Mode.SRC_IN);
         LinearLayout.LayoutParams lpBarra = new LinearLayout.LayoutParams(-1, dp(10));
         lpBarra.setMargins(0, dp(6), 0, dp(6));
         barra.setLayoutParams(lpBarra);
         heroi.addView(barra);
+        if (animacoesAtivas() && pctMeta > 0) {
+            ObjectAnimator animBarra = ObjectAnimator.ofInt(barra, "progress", 0, (int) pctMeta);
+            animBarra.setDuration(700);
+            animBarra.setInterpolator(new DecelerateInterpolator());
+            animBarra.start();
+        }
         double falta = meta - lucroMes;
         heroi.addView(texto(falta > 0
                         ? "Faltam " + brl(falta) + " para bater sua meta com folga."
                         : "Meta batida! O que vier agora é folga. 🎉",
                 13, false, PRIMARY_CONTAINER));
+        heroi.setForeground(ripple(20));
         heroi.setOnClickListener(v -> dialogoMeta(meta));
         content.addView(heroi);
 
         // grid 2×2
         double margemMedia = margemMedia();
         int emAberto = db.clientesEmAberto();
-        LinearLayout g1 = linha();
-        g1.addView(cardMetrica("Faturamento", brl(faturamento),
-                nVendas + (nVendas == 1 ? " venda" : " vendas"), null),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        View esp1 = espaco(0); esp1.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
-        g1.addView(esp1);
-        g1.addView(cardMetrica("Custos", brl(custos), "despesas pagas", null),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(g1);
-        LinearLayout g2 = linha();
+        adicionarParMetricas(content,
+                cardMetrica("Faturamento", brl(faturamento),
+                        nVendas + (nVendas == 1 ? " venda" : " vendas"), null),
+                cardMetrica("Custos", brl(custos), "despesas pagas", null));
         String subReceber = emAberto > 0
                 ? emAberto + (emAberto == 1 ? " cliente em aberto" : " clientes em aberto")
                 : "nada em aberto";
-        g2.addView(cardMetrica("A receber ↗", brl(db.aReceber()), subReceber,
-                v -> mostrar("clientes")), new LinearLayout.LayoutParams(0, -2, 1));
-        View esp2 = espaco(0); esp2.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
-        g2.addView(esp2);
-        g2.addView(cardMetrica("Margem média", pct(margemMedia), "do seu catálogo", null),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(g2);
+        adicionarParMetricas(content,
+                cardMetrica("A receber ↗", brl(db.aReceber()), subReceber,
+                        v -> mostrar("clientes")),
+                cardMetrica("Margem média", pct(margemMedia), "do seu catálogo", null));
 
         // insight de margem (sugestão gentil com dado real)
         Db.Produto menor = null;
@@ -514,7 +626,7 @@ public class MainActivity extends Activity {
         atalhos.addView(chip("Meu dinheiro", false, v -> mostrar("dinheiro")));
         atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
         atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
-        content.addView(atalhos);
+        content.addView(rolavel(atalhos));
 
         if (db.temExemplos()) {
             content.addView(espaco(8));
@@ -533,12 +645,34 @@ public class MainActivity extends Activity {
         for (Db.Produto p : db.produtos()) if (p.preco > 0) { soma += p.margem(); n++; }
         return n == 0 ? 0 : soma / n;
     }
+    /**
+     * Par de cards de métrica: lado a lado no normal; empilhados (1 coluna)
+     * em tela estreita (<360dp), para valores grandes não quebrarem.
+     */
+    private void adicionarParMetricas(LinearLayout pai, View a, View b) {
+        if (telaEstreita()) {
+            pai.addView(a);
+            pai.addView(b);
+            return;
+        }
+        LinearLayout g = linha();
+        g.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+        View esp = espaco(0);
+        esp.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
+        g.addView(esp);
+        g.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        pai.addView(g);
+    }
     private LinearLayout cardMetrica(String titulo, String valor, String sub, View.OnClickListener acao) {
         LinearLayout c = card(SURFACE, 18);
-        c.addView(texto(titulo, 13, true, ON_SURFACE_VARIANT));
-        c.addView(texto(valor, 20, true, ON_SURFACE));
-        c.addView(texto(sub, 12, false, OUTLINE));
-        if (acao != null) c.setOnClickListener(acao);
+        c.addView(textoUmaLinha(titulo, 13, true, ON_SURFACE_VARIANT));
+        TextView v = texto(valor, 20, true, ON_SURFACE);
+        v.setSingleLine(true);
+        v.setAutoSizeTextTypeUniformWithConfiguration(14, 20, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        c.addView(v);
+        c.addView(textoUmaLinha(sub, 12, false, OUTLINE));
+        if (acao != null) { c.setForeground(ripple(18)); c.setOnClickListener(acao); }
         return c;
     }
     private View linhaRetorno(Db.Produto p) {
@@ -552,7 +686,7 @@ public class MainActivity extends Activity {
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
         textos.setPadding(dp(12), 0, 0, 0);
-        textos.addView(texto(p.nome, 15, true, ON_SURFACE));
+        textos.addView(textoUmaLinha(p.nome, 15, true, ON_SURFACE));
         textos.addView(texto((p.servico() ? "Serviço" : "Produto") + " • Margem " + pct(p.margem()),
                 12, false, ON_SURFACE_VARIANT));
         l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
@@ -582,7 +716,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Salvar", (d, w) -> {
                     double m = lerNumero(campoMeta);
                     if (m > 0) prefs().edit().putFloat("meta_mes", (float) m).apply();
-                    mostrar("relatorios");
+                    mostrar(telaAtual);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -595,7 +729,7 @@ public class MainActivity extends Activity {
                     db.apagarExemplos();
                     prefs().edit().putBoolean("exemplos_apagados", true).apply();
                     aviso("Exemplos apagados. Bom começo!");
-                    mostrar("relatorios");
+                    mostrar(telaAtual);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -635,7 +769,7 @@ public class MainActivity extends Activity {
             TextView lucroUnit = texto("", 13, false, ON_SECONDARY_CONTAINER);
             LinearLayout chipsMargem = linha();
             sugestao.addView(espaco(6));
-            sugestao.addView(chipsMargem);
+            sugestao.addView(rolavel(chipsMargem));
             sugestao.addView(lucroUnit);
             LinearLayout lb = linha();
             TextView btnAplicar = pill("Aplicar", SECONDARY, Color.WHITE, null);
@@ -701,7 +835,7 @@ public class MainActivity extends Activity {
                 mostrar("lancar");
             }));
         }
-        content.addView(pagamentos);
+        content.addView(rolavel(pagamentos));
         if (pagamentoSel.equals("Cartão") && !despesa)
             content.addView(texto("A taxa de 4,5% já sai do valor que entra no seu lucro.",
                     12, false, ON_SURFACE_VARIANT));
@@ -776,17 +910,12 @@ public class MainActivity extends Activity {
         List<ContaCliente> contas = contasClientes();
         int emAberto = 0;
         for (ContaCliente cc : contas) if (cc.aberto > 0) emAberto++;
-        LinearLayout g = linha();
-        g.addView(cardMetrica("A receber", brl(db.aReceber()),
-                emAberto + (emAberto == 1 ? " em aberto" : " em aberto"), null),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        View esp = espaco(0); esp.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
-        g.addView(esp);
         int recorrentes = db.clientesRecorrentes();
-        g.addView(cardMetrica("Clientes ativos", String.valueOf(contas.size()),
-                recorrentes + (recorrentes == 1 ? " recorrente" : " recorrentes"), null),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(g);
+        adicionarParMetricas(content,
+                cardMetrica("A receber", brl(db.aReceber()),
+                        emAberto + (emAberto == 1 ? " em aberto" : " em aberto"), null),
+                cardMetrica("Clientes ativos", String.valueOf(contas.size()),
+                        recorrentes + (recorrentes == 1 ? " recorrente" : " recorrentes"), null));
 
         EditText busca = campo("Buscar cliente por nome ou item…", false);
         busca.setText(buscaClientes);
@@ -800,7 +929,7 @@ public class MainActivity extends Activity {
                 v -> { filtroClientes = "aberto"; mostrar("clientes"); }));
         chips.addView(chip("Em dia", filtroClientes.equals("emdia"),
                 v -> { filtroClientes = "emdia"; mostrar("clientes"); }));
-        content.addView(chips);
+        content.addView(rolavel(chips));
 
         LinearLayout lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
@@ -876,10 +1005,10 @@ public class MainActivity extends Activity {
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
         textos.setPadding(dp(12), 0, 0, 0);
-        textos.addView(texto(cc.cliente.nome, 16, true, ON_SURFACE));
+        textos.addView(textoUmaLinha(cc.cliente.nome, 16, true, ON_SURFACE));
         String detalhe = cc.item != null ? cc.item
                 : (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty() ? cc.cliente.telefone : "Sem pendências");
-        textos.addView(texto(detalhe, 12, false, ON_SURFACE_VARIANT));
+        textos.addView(textoUmaLinha(detalhe, 12, false, ON_SURFACE_VARIANT));
         l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
         if (cc.aberto > 0) {
             TextView valor = texto(brl(cc.aberto), 16, true, ON_SURFACE);
@@ -1040,7 +1169,7 @@ public class MainActivity extends Activity {
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
         textos.setPadding(dp(12), 0, 0, 0);
-        textos.addView(texto(p.nome, 16, true, ON_SURFACE));
+        textos.addView(textoUmaLinha(p.nome, 16, true, ON_SURFACE));
         textos.addView(texto("Custo " + brl(p.custo) + " • " + (p.servico() ? "Serviço" : "Produto")
                 + (p.servico() ? "" : " • Estoque " + p.estoque), 12, false, ON_SURFACE_VARIANT));
         l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1146,7 +1275,7 @@ public class MainActivity extends Activity {
         atalhos.addView(chip("Lançar gasto", false, v -> dialogoGasto()));
         atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
         atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
-        content.addView(atalhos);
+        content.addView(rolavel(atalhos));
         content.addView(espaco(8));
         content.addView(texto("Lançamentos recentes", 17, true, ON_SURFACE));
 
@@ -1281,5 +1410,236 @@ public class MainActivity extends Activity {
         LinearLayout gentil = cardGentil();
         gentil.addView(texto("✦  " + alerta, 15, false, ON_SECONDARY_CONTAINER));
         content.addView(gentil);
+    }
+
+    // ---------- Configurações (backup mora aqui, longe da operação) ----------
+    private void telaConfig() {
+        content.addView(cabecalhoFluxo("Configurações", "Ajustes e backup dos seus dados",
+                "relatorios", null));
+
+        content.addView(texto("Seu negócio", 17, true, ON_SURFACE));
+        LinearLayout ajustes = card(SURFACE, 18);
+        ajustes.addView(linhaAjuste("Nome do negócio",
+                prefs().getString("nome_negocio", "Seu negócio"),
+                v -> dialogoNomeNegocio()));
+        ajustes.addView(linhaAjuste("Meta do mês",
+                brl(prefs().getFloat("meta_mes", 3000f)),
+                v -> dialogoMeta(prefs().getFloat("meta_mes", 3000f))));
+        content.addView(ajustes);
+
+        content.addView(espaco(8));
+        content.addView(texto("Backup", 17, true, ON_SURFACE));
+        LinearLayout backup = cardGentil();
+        backup.addView(texto("✦  Trocar de celular sem perder nada", 15, true, ON_SECONDARY_CONTAINER));
+        backup.addView(texto("Exporte o backup, guarde onde quiser (Drive, WhatsApp, "
+                + "e-mail, pasta do aparelho) e importe no celular novo. "
+                + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes.",
+                14, false, ON_SECONDARY_CONTAINER));
+        backup.addView(espaco(10));
+        backup.addView(botaoLargo("Exportar backup", PRIMARY, Color.WHITE,
+                v -> exportarBackup()));
+        backup.addView(botaoLargo("Compartilhar backup", SURFACE, PRIMARY,
+                v -> compartilharBackup()));
+        backup.addView(botaoLargo("Importar backup", SURFACE, PRIMARY,
+                v -> importarBackup()));
+        backup.addView(texto("Importar substitui os dados atuais pelos do arquivo. "
+                + "Antes de confirmar, você vê o resumo e pode exportar o backup atual.",
+                12, false, ON_SECONDARY_CONTAINER));
+        content.addView(backup);
+
+        if (db.temExemplos()) {
+            content.addView(espaco(8));
+            content.addView(texto("Dados de exemplo", 17, true, ON_SURFACE));
+            LinearLayout exemplos = card(SURFACE, 18);
+            exemplos.addView(texto("Produtos, clientes e lançamentos de demonstração "
+                    + "ainda estão no app.", 14, false, ON_SURFACE_VARIANT));
+            exemplos.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Apagar dados de exemplo", SURFACE, SECONDARY,
+                    v -> confirmarApagarExemplos()));
+            exemplos.addView(lb);
+            content.addView(exemplos);
+        }
+
+        content.addView(espaco(8));
+        content.addView(texto("Sobre", 17, true, ON_SURFACE));
+        LinearLayout sobre = card(SURFACE, 18);
+        sobre.addView(texto("Erpocket v" + Backup.VERSAO_APP, 15, true, ON_SURFACE));
+        sobre.addView(texto("O ERP de bolso do autônomo. Funciona offline e os dados "
+                + "ficam no seu aparelho — o backup é seu, do seu jeito.",
+                14, false, ON_SURFACE_VARIANT));
+        content.addView(sobre);
+    }
+    private View linhaAjuste(String titulo, String valor, View.OnClickListener acao) {
+        LinearLayout l = linha();
+        l.setPadding(0, dp(10), 0, dp(10));
+        l.setMinimumHeight(dp(48));
+        l.setForeground(ripple(12));
+        l.addView(texto(titulo, 15, false, ON_SURFACE),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        TextView v = textoUmaLinha(valor + "  ✎", 14, true, PRIMARY);
+        v.setGravity(Gravity.END);
+        l.addView(v);
+        l.setOnClickListener(acao);
+        return l;
+    }
+    private TextView botaoLargo(String s, int fundo, int corTexto, View.OnClickListener acao) {
+        TextView t = texto(s, 15, true, corTexto);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(fundo, 999, fundo == SURFACE ? OUTLINE_VARIANT : 0,
+                fundo == SURFACE ? 1 : 0));
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setMinHeight(dp(48));
+        t.setForeground(ripple(999));
+        t.setOnClickListener(acao);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    // ---------- backup: exportar / compartilhar / importar ----------
+    private String gerarBackupJson() {
+        try {
+            return Backup.exportar(db, prefs());
+        } catch (Exception e) {
+            aviso("Não consegui gerar o backup. Tente de novo.");
+            return null;
+        }
+    }
+    /** Exportar: usuário escolhe a pasta (Storage Access Framework). */
+    private void exportarBackup() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, Backup.nomeArquivo());
+        try {
+            startActivityForResult(i, REQ_EXPORTAR);
+        } catch (Exception e) {
+            aviso("Não achei um app de arquivos para salvar. Use Compartilhar backup.");
+        }
+    }
+    /** Compartilhar: arquivo temporário via provedor próprio, leitura temporária. */
+    private void compartilharBackup() {
+        String json = gerarBackupJson();
+        if (json == null) return;
+        try {
+            File pasta = new File(getCacheDir(), "backups");
+            if (!pasta.exists()) pasta.mkdirs();
+            File arquivo = new File(pasta, Backup.nomeArquivo());
+            try (FileOutputStream out = new FileOutputStream(arquivo)) {
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_STREAM, BackupProvider.uriPara(arquivo));
+            i.putExtra(Intent.EXTRA_SUBJECT, "Backup do Erpocket");
+            i.putExtra(Intent.EXTRA_TEXT,
+                    "Backup do Erpocket — guarde este arquivo. "
+                    + "Para restaurar: Erpocket → Configurações → Importar backup.");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "Compartilhar backup"));
+        } catch (Exception e) {
+            aviso("Não consegui compartilhar. Use Exportar backup.");
+        }
+    }
+    /** Importar: usuário escolhe o arquivo; validação e confirmação depois. */
+    private void importarBackup() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"application/json", "text/plain", "application/octet-stream"});
+        try {
+            startActivityForResult(i, REQ_IMPORTAR);
+        } catch (Exception e) {
+            aviso("Não achei um app de arquivos para abrir o backup.");
+        }
+    }
+
+    @Override protected void onActivityResult(int req, int resultado, Intent dados) {
+        super.onActivityResult(req, resultado, dados);
+        if (resultado != RESULT_OK || dados == null || dados.getData() == null) {
+            if (req == REQ_EXPORTAR && importacaoPendente != null)
+                confirmarImportacao(); // desistiu de exportar; volta à confirmação
+            return;
+        }
+        Uri uri = dados.getData();
+        if (req == REQ_EXPORTAR) {
+            String json = gerarBackupJson();
+            if (json == null) return;
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+                aviso("Backup salvo! Guarde esse arquivo com carinho. ✓");
+            } catch (Exception e) {
+                aviso("Não consegui salvar nessa pasta. Tente outra ou use Compartilhar.");
+            }
+            if (importacaoPendente != null) confirmarImportacao();
+        } else if (req == REQ_IMPORTAR) {
+            try {
+                String texto = lerTexto(uri);
+                importacaoPendente = Backup.ler(texto); // valida tudo antes
+                confirmarImportacao();
+            } catch (IllegalArgumentException e) {
+                importacaoPendente = null;
+                new AlertDialog.Builder(this)
+                        .setTitle("Não deu para importar")
+                        .setMessage(e.getMessage())
+                        .setPositiveButton("Entendi", null)
+                        .show();
+            } catch (Exception e) {
+                importacaoPendente = null;
+                aviso("Não consegui ler esse arquivo. Tente de novo.");
+            }
+        }
+    }
+    private String lerTexto(Uri uri) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+            byte[] pedaco = new byte[8192];
+            int n;
+            while ((n = in.read(pedaco)) > 0) {
+                buffer.write(pedaco, 0, n);
+                if (buffer.size() > 20 * 1024 * 1024)
+                    throw new IllegalArgumentException(
+                            "Esse arquivo é grande demais para ser um backup do Erpocket.");
+            }
+            return new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+    private void confirmarImportacao() {
+        if (importacaoPendente == null) return;
+        Backup.Dados d = importacaoPendente;
+        new AlertDialog.Builder(this)
+                .setTitle("Importar este backup?")
+                .setMessage(d.resumo()
+                        + "\n\nAtenção: os dados atuais deste aparelho serão "
+                        + "substituídos pelos do backup. Isso não tem desfazer.")
+                .setPositiveButton("Substituir e importar", (dlg, w) -> aplicarImportacao())
+                .setNeutralButton("Exportar atual antes", (dlg, w) -> exportarBackup())
+                .setNegativeButton("Cancelar", (dlg, w) -> importacaoPendente = null)
+                .show();
+    }
+    private void aplicarImportacao() {
+        Backup.Dados d = importacaoPendente;
+        importacaoPendente = null;
+        if (d == null) return;
+        try {
+            db.substituirTudo(d.produtos, d.clientes, d.lancamentos, d.pedidos);
+            SharedPreferences.Editor ed = prefs().edit();
+            if (!d.nomeNegocio.isEmpty()) ed.putString("nome_negocio", d.nomeNegocio);
+            if (d.metaMes > 0) ed.putFloat("meta_mes", (float) d.metaMes);
+            ed.putBoolean("exemplos_apagados", d.exemplosApagados);
+            ed.apply();
+            aviso("Backup importado! Tudo de volta. 🎉");
+            mostrar("relatorios");
+        } catch (Exception e) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Não deu para importar")
+                    .setMessage("Algo falhou no meio do caminho, mas fique tranquilo: "
+                            + "seus dados atuais não foram alterados.")
+                    .setPositiveButton("Entendi", null)
+                    .show();
+        }
     }
 }

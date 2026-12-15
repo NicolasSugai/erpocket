@@ -30,7 +30,17 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Preço justo:** essencial gratuito, sem limite de pedidos punindo
   quem cresce.
 
-## Funcionalidades (v0.2 — design "Warm Clarity")
+## Funcionalidades (v0.3)
+
+- **Backup:** exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` para a
+  pasta que quiser ou compartilhe (WhatsApp, Drive, e-mail) e importe no
+  celular novo — catálogo, clientes, lançamentos, vendas e ajustes vão
+  juntos. Fica em Configurações (engrenagem no topo), longe da operação
+- **Configurações:** nome do negócio, meta do mês, backup, exemplos, sobre
+- Layout responsivo (telas pequenas e grandes) e animações leves que
+  respeitam o "remover animações" do sistema
+
+### v0.2 — design "Warm Clarity"
 
 - **Relatórios:** "Seu lucro livre" com meta do mês, períodos Hoje/7 dias/Este mês,
   faturamento, custos, a receber, margem média, insight de margem e ranking de retorno
@@ -80,7 +90,7 @@ export ANDROID_HOME=/caminho/do/android-sdk
 ./build.sh
 ```
 
-Isso gera `erpocket-v0.2.apk` (assinatura debug) na raiz do projeto.
+Isso gera `erpocket-v0.3.apk` (assinatura debug) na raiz do projeto.
 Para instalar: envie o APK ao celular, abra o arquivo e permita
 "instalar apps desconhecidos" quando o Android perguntar.
 

@@ -28,6 +28,10 @@ public class Db extends SQLiteOpenHelper {
         public long id; public String tipo, categoria, descricao, data; public double valor;
         public boolean pago, exemplo; public long clienteId; public String vencimento;
     }
+    public static class Pedido {
+        public long id, produtoId, clienteId; public int qtd; public double total;
+        public String data; public boolean exemplo;
+    }
 
     public Db(Context ctx) { super(ctx, "erpocket.db", null, 2); }
 
@@ -202,6 +206,77 @@ public class Db extends SQLiteOpenHelper {
             out.add(l);
         }
         c.close(); return out;
+    }
+
+    public List<Pedido> pedidos() {
+        List<Pedido> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("pedidos", null, null, null, null, null, "id");
+        while (c.moveToNext()) {
+            Pedido p = new Pedido();
+            p.id = c.getLong(c.getColumnIndexOrThrow("id"));
+            p.produtoId = c.getLong(c.getColumnIndexOrThrow("produto_id"));
+            p.clienteId = c.getLong(c.getColumnIndexOrThrow("cliente_id"));
+            p.qtd = c.getInt(c.getColumnIndexOrThrow("qtd"));
+            p.total = c.getDouble(c.getColumnIndexOrThrow("total"));
+            p.data = c.getString(c.getColumnIndexOrThrow("data"));
+            p.exemplo = c.getInt(c.getColumnIndexOrThrow("exemplo")) == 1;
+            out.add(p);
+        }
+        c.close(); return out;
+    }
+
+    /**
+     * Importação de backup: substitui TODOS os dados numa única transação.
+     * Se qualquer inserção falhar, a transação é desfeita e nada muda.
+     * Os ids originais são preservados (referências cliente/produto intactas).
+     */
+    public void substituirTudo(List<Produto> produtos, List<Cliente> clientes,
+                               List<Lancamento> lancamentos, List<Pedido> pedidos) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("pedidos", null, null);
+            db.delete("lancamentos", null, null);
+            db.delete("clientes", null, null);
+            db.delete("produtos", null, null);
+            for (Produto p : produtos) {
+                ContentValues v = new ContentValues();
+                if (p.id > 0) v.put("id", p.id);
+                v.put("nome", p.nome); v.put("custo", p.custo); v.put("preco", p.preco);
+                v.put("estoque", p.estoque); v.put("tipo", p.tipo);
+                v.put("exemplo", p.exemplo ? 1 : 0);
+                if (db.insertOrThrow("produtos", null, v) < 0)
+                    throw new IllegalStateException("produto");
+            }
+            for (Cliente cl : clientes) {
+                ContentValues v = new ContentValues();
+                if (cl.id > 0) v.put("id", cl.id);
+                v.put("nome", cl.nome); v.put("telefone", cl.telefone);
+                v.put("documento", cl.documento); v.put("exemplo", cl.exemplo ? 1 : 0);
+                db.insertOrThrow("clientes", null, v);
+            }
+            for (Lancamento l : lancamentos) {
+                ContentValues v = new ContentValues();
+                if (l.id > 0) v.put("id", l.id);
+                v.put("tipo", l.tipo); v.put("categoria", l.categoria);
+                v.put("descricao", l.descricao); v.put("valor", l.valor);
+                v.put("data", l.data); v.put("pago", l.pago ? 1 : 0);
+                v.put("exemplo", l.exemplo ? 1 : 0); v.put("cliente_id", l.clienteId);
+                if (l.vencimento != null) v.put("vencimento", l.vencimento);
+                db.insertOrThrow("lancamentos", null, v);
+            }
+            for (Pedido p : pedidos) {
+                ContentValues v = new ContentValues();
+                if (p.id > 0) v.put("id", p.id);
+                v.put("produto_id", p.produtoId); v.put("cliente_id", p.clienteId);
+                v.put("qtd", p.qtd); v.put("total", p.total); v.put("data", p.data);
+                v.put("exemplo", p.exemplo ? 1 : 0);
+                db.insertOrThrow("pedidos", null, v);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public void vender(Produto p, int qtd, Cliente cliente) {

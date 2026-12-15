@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.erpocket.app"
-    android:versionCode="2" android:versionName="0.2">
+    android:versionCode="3" android:versionName="0.3">
     <application
         android:label="Erpocket"
         android:icon="@drawable/ic_launcher"
@@ -14,5 +14,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Compartilhar o arquivo de backup (somente leitura, permissão temporária) -->
+        <provider
+            android:name=".BackupProvider"
+            android:authorities="br.erpocket.app.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

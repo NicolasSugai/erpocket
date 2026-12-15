@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.0] - 2026-12-15
+
+Backup de verdade, configurações, responsivo e animações leves — sem
+remover nada das versões anteriores:
+
+- **Backup exportável/importável** (Configurações): um arquivo só,
+  `erpocket-backup-AAAA-MM-DD.json` (formato aberto e versionado, com
+  catálogo, clientes, lançamentos, vendas e ajustes). Exportar para a
+  pasta que você escolher ou compartilhar direto (WhatsApp, Drive,
+  e-mail); importar no aparelho novo com resumo, confirmação explícita
+  e opção de exportar o backup atual antes. Importação transacional:
+  se falhar, os dados atuais ficam intactos; arquivo inválido gera
+  mensagem simples, sem tocar em nada
+- **Configurações** numa engrenagem discreta no topo: nome do negócio,
+  meta do mês, backup, apagar exemplos e sobre — a tela operacional
+  continua limpa, com a navegação de 3 abas do design
+- **Responsivo**: métricas lado a lado viram 1 coluna em telas
+  estreitas (<360dp), valores com tamanho adaptável, nomes com
+  reticências, chips roláveis, alvos de toque de 48dp+ e conteúdo
+  centrado (máx. ~560dp) em telas largas
+- **Animações leves**: entrada escalonada dos cards, contagem do
+  "lucro livre", barra da meta animada e ripple de toque — tudo
+  respeitando o "remover animações" do sistema
+
 ## [0.2.0] - 2026-12-15
 
 Redesign completo "Warm Clarity" (Google Stitch) — creme quente, verde
