@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
 
     private Db db;
     private Conta conta;
+    private Sync sync;
     private ScrollView scrollView;
     private LinearLayout content;
     private LinearLayout navBar;
@@ -205,6 +206,8 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         db = new Db(this);
         conta = new Conta(this);
+        sync = new Sync(this, db, conta);
+        sync.backupLocalSePreciso(); // cópia rotativa no aparelho (v0.9)
         if (db.vazio() && !prefs().getBoolean("exemplos_apagados", false)) db.semearExemplos();
 
         LinearLayout root = new LinearLayout(this);
@@ -222,6 +225,8 @@ public class MainActivity extends Activity {
         root.addView(navBar);
         setContentView(root);
         Avisos.agendar(this);
+        Manutencao.agendar(this); // janela ~3h: backup/sync/atualização
+        verificarAtualizacaoSilencioso();
         mostrar("relatorios");
         if (conta.logado()) revalidarPlanoSilencioso();
     }
@@ -312,6 +317,10 @@ public class MainActivity extends Activity {
         if (conta.logado() && !conta.podeEditarAgora()
                 && !"acesso".equals(tela) && !"trocar_senha".equals(tela))
             content.addView(bannerSomenteLeitura(), 0);
+        if ("relatorios".equals(tela)) {
+            View bAtual = bannerAtualizacao();
+            if (bAtual != null) content.addView(bAtual, 0);
+        }
         animarEntrada();
     }
 
@@ -3771,6 +3780,16 @@ public class MainActivity extends Activity {
     private void revalidarPlanoSilencioso() {
         conta.revalidar(new Conta.Callback() {
             public void ok(Conta.Plano p) {
+                // plano confirmado: sincroniza em silêncio (v0.9)
+                if (sync.ligado() && !conta.deveTrocarSenha())
+                    sync.sincronizar(false, new Sync.Callback() {
+                        public void ok(String resumo) {
+                            if ("relatorios".equals(telaAtual)
+                                    || "config".equals(telaAtual))
+                                mostrar(telaAtual);
+                        }
+                        public void erro(String m) { /* estado fica em Configurações */ }
+                    });
                 // só redesenha telas de leitura; nunca no meio de um formulário
                 if ("relatorios".equals(telaAtual) || "config".equals(telaAtual))
                     mostrar(telaAtual);
@@ -4037,12 +4056,249 @@ public class MainActivity extends Activity {
         content.addView(espaco(8));
     }
 
+
+
+    // ---------- atualização do app + config remota (v0.9) ----------
+    private void verificarAtualizacaoSilencioso() {
+        long ultimo = prefs().getLong("update_verificado_ms", 0);
+        if (System.currentTimeMillis() - ultimo < 12L * 60 * 60 * 1000) return;
+        new Atualizacao(this).verificar(new Atualizacao.Callback() {
+            public void ok(Atualizacao.Info info) {
+                if ((info.temNova || info.obrigatoria)
+                        && "relatorios".equals(telaAtual))
+                    mostrar("relatorios");
+            }
+            public void erro(String m) { /* silencioso */ }
+        });
+    }
+
+    private View bannerAtualizacao() {
+        String versao = prefs().getString("update_versao", "");
+        String url = prefs().getString("update_url", "");
+        boolean obrigatoria = prefs().getBoolean("update_obrigatoria", false);
+        String mensagem = new Atualizacao(this).mensagemRemota();
+        boolean temNova = !versao.isEmpty()
+                && Atualizacao.compararVersoes(versao, Backup.VERSAO_APP) > 0;
+        if (!temNova && !obrigatoria && mensagem.isEmpty()) return null;
+        LinearLayout card = cardGentil();
+        if (temNova || obrigatoria) {
+            card.addView(texto("✦  Atualização disponível: v" + versao,
+                    15, true, ON_SECONDARY_CONTAINER));
+            card.addView(texto(obrigatoria
+                    ? "Esta versão ficou antiga e precisa atualizar para "
+                            + "continuar sincronizando com segurança. "
+                            + "Seus dados ficam no aparelho."
+                    : "Novidades e correções, sem perder nada: seus dados "
+                            + "continuam aqui. Um toque baixa e o Android "
+                            + "pede sua confirmação para instalar.",
+                    14, false, ON_SECONDARY_CONTAINER));
+            card.addView(espaco(8));
+            card.addView(botaoLargo("Baixar e atualizar", PRIMARY, Color.WHITE,
+                    v -> baixarAtualizacao(url)));
+        }
+        if (!mensagem.isEmpty())
+            card.addView(texto(mensagem, 14, false, ON_SECONDARY_CONTAINER));
+        return card;
+    }
+
+    private void baixarAtualizacao(String url) {
+        if (url == null || url.isEmpty()) {
+            aviso("Link da atualização indisponível agora. Tente em "
+                    + "Configurações → Verificar atualização.");
+            return;
+        }
+        aviso("Baixando atualização…");
+        new Atualizacao(this).baixarEInstalar(url, new Atualizacao.Callback() {
+            public void ok(Atualizacao.Info info) {
+                aviso("Confirme a instalação na tela do Android ✓");
+            }
+            public void erro(String m) { aviso(m); }
+        });
+    }
+
+    private void verificarAtualizacaoManual() {
+        aviso("Verificando atualização…");
+        new Atualizacao(this).verificar(new Atualizacao.Callback() {
+            public void ok(Atualizacao.Info info) {
+                if (info.temNova || info.obrigatoria) {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Atualização v" + info.versaoAtual + " disponível")
+                            .setMessage("Você está na v" + Backup.VERSAO_APP
+                                    + ". Baixar agora? Seus dados continuam "
+                                    + "no aparelho; o Android pede sua "
+                                    + "confirmação para instalar.")
+                            .setPositiveButton("Baixar e atualizar",
+                                    (d, w) -> baixarAtualizacao(info.urlApk))
+                            .setNegativeButton("Agora não", null)
+                            .show();
+                } else {
+                    aviso("Você já está na versão mais recente (v"
+                            + Backup.VERSAO_APP + ") ✓");
+                }
+                if ("config".equals(telaAtual)) mostrar("config");
+            }
+            public void erro(String m) { aviso(m); }
+        });
+    }
+
+    /** Card "Nuvem e backup" (v0.9): sync configurável + backups. */
+    private void adicionarCardNuvem() {
+        content.addView(texto("Nuvem e backup", 17, true, ON_SURFACE));
+        LinearLayout card = card(SURFACE, 18);
+        card.addView(texto("Seus dados guardados na sua conta e no aparelho. "
+                + "Se trocar de celular, entra com seu e-mail e baixa tudo. "
+                + "Se o servidor cair, o app segue funcionando offline e "
+                + "sincroniza depois — nada se perde.",
+                14, false, ON_SURFACE_VARIANT));
+        card.addView(texto(sync.estadoBonito(), 14, true, PRIMARY));
+        CheckBox cbSync = new CheckBox(this);
+        cbSync.setMinimumHeight(dp(48));
+        cbSync.setText("Sincronizar com a nuvem");
+        cbSync.setTextSize(15);
+        cbSync.setChecked(sync.ligado());
+        cbSync.setOnCheckedChangeListener((b, marcado) -> {
+            sync.ligar(marcado);
+            if (marcado) sincronizarAgora();
+            else mostrar("config");
+        });
+        card.addView(cbSync);
+        CheckBox cbWifi = new CheckBox(this);
+        cbWifi.setMinimumHeight(dp(48));
+        cbWifi.setText("Só no Wi-Fi (economizar dados móveis)");
+        cbWifi.setTextSize(15);
+        cbWifi.setChecked(sync.wifiApenas());
+        cbWifi.setOnCheckedChangeListener((b, marcado) -> sync.wifiApenas(marcado));
+        card.addView(cbWifi);
+        card.addView(espaco(4));
+        LinearLayout lb = linha();
+        lb.addView(pill("Sincronizar agora", PRIMARY, Color.WHITE,
+                v -> sincronizarAgora()));
+        View esp = espaco(0);
+        esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lb.addView(esp);
+        lb.addView(pill("Backup na nuvem", SURFACE, PRIMARY, v -> {
+            if (barrarSomenteLeitura()) return;
+            aviso("Enviando backup pra nuvem…");
+            new Thread(() -> {
+                try {
+                    sync.backupNuvemAgora();
+                    runOnUiThread(() -> aviso("Backup na nuvem guardado ✓"));
+                } catch (Exception e) {
+                    runOnUiThread(() -> aviso("Não consegui enviar o backup "
+                            + "agora. Confira a internet e tente de novo."));
+                }
+            }).start();
+        }));
+        card.addView(lb);
+        card.addView(espaco(4));
+        LinearLayout lb2 = linha();
+        lb2.addView(pill("Restaurar da nuvem", SURFACE, PRIMARY,
+                v -> restaurarDaNuvem()));
+        View esp2 = espaco(0);
+        esp2.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lb2.addView(esp2);
+        lb2.addView(pill("Backups deste aparelho", SURFACE, PRIMARY,
+                v -> restaurarLocal()));
+        card.addView(lb2);
+        card.addView(texto("Cópia automática neste aparelho: guardamos as "
+                + "últimas 7, uma por dia. O backup (local e nuvem) é um "
+                + "arquivo JSON sem senha e inclui sua chave Pix — trate "
+                + "como documento importante.",
+                12, false, ON_SURFACE_VARIANT));
+        content.addView(card);
+        content.addView(espaco(8));
+    }
+
+    private void sincronizarAgora() {
+        aviso("Sincronizando…");
+        sync.sincronizar(true, new Sync.Callback() {
+            public void ok(String resumo) {
+                aviso(resumo);
+                if ("config".equals(telaAtual) || "relatorios".equals(telaAtual))
+                    mostrar(telaAtual);
+            }
+            public void erro(String m) {
+                aviso(m);
+                if ("config".equals(telaAtual)) mostrar("config");
+            }
+        });
+    }
+
+    private void restaurarDaNuvem() {
+        if (barrarSomenteLeitura()) return;
+        aviso("Procurando backups na nuvem…");
+        new Thread(() -> {
+            try {
+                java.util.List<String> nomes = sync.listarBackupsNuvem();
+                runOnUiThread(() -> {
+                    if (nomes.isEmpty()) {
+                        aviso("Ainda não há backup na nuvem. "
+                                + "Sincronize uma vez para criar o primeiro.");
+                        return;
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("Restaurar backup da nuvem")
+                            .setItems(nomes.toArray(new String[0]), (d, qual) -> {
+                                String nome = nomes.get(qual);
+                                aviso("Baixando " + nome + "…");
+                                new Thread(() -> {
+                                    try {
+                                        String json = sync.baixarBackupNuvem(nome);
+                                        Backup.Dados dados = Backup.ler(json);
+                                        runOnUiThread(() -> {
+                                            importacaoPendente = dados;
+                                            confirmarImportacao();
+                                        });
+                                    } catch (Exception e) {
+                                        runOnUiThread(() -> aviso(
+                                                "Não consegui baixar esse backup. "
+                                                + "Nada foi alterado."));
+                                    }
+                                }).start();
+                            })
+                            .setNegativeButton("Cancelar", null)
+                            .show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> aviso("Não consegui falar com a nuvem agora. "
+                        + "Confira a internet e tente de novo."));
+            }
+        }).start();
+    }
+
+    private void restaurarLocal() {
+        if (barrarSomenteLeitura()) return;
+        java.util.List<java.io.File> arquivos = sync.backupsLocais();
+        if (arquivos.isEmpty()) {
+            aviso("Ainda não há cópia automática neste aparelho.");
+            return;
+        }
+        String[] nomes = new String[arquivos.size()];
+        for (int i = 0; i < arquivos.size(); i++) nomes[i] = arquivos.get(i).getName();
+        new AlertDialog.Builder(this)
+                .setTitle("Restaurar cópia deste aparelho")
+                .setItems(nomes, (d, qual) -> {
+                    try {
+                        String json = new String(java.nio.file.Files.readAllBytes(
+                                arquivos.get(qual).toPath()),
+                                java.nio.charset.StandardCharsets.UTF_8);
+                        importacaoPendente = Backup.ler(json);
+                        confirmarImportacao();
+                    } catch (Exception e) {
+                        aviso("Não consegui ler essa cópia. Nada foi alterado.");
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
     // ---------- Configurações (backup mora aqui, longe da operação) ----------
     private void telaConfig() {
         content.addView(cabecalhoFluxo("Configurações", "Ajustes e backup dos seus dados",
                 "relatorios", null));
 
         adicionarCardConta();
+        adicionarCardNuvem();
 
         content.addView(texto("Seu negócio", 17, true, ON_SURFACE));
         LinearLayout ajustes = card(SURFACE, 18);
@@ -4166,10 +4422,23 @@ public class MainActivity extends Activity {
         content.addView(texto("Sobre", 17, true, ON_SURFACE));
         LinearLayout sobre = card(SURFACE, 18);
         sobre.addView(texto("Erpocket v" + Backup.VERSAO_APP, 15, true, ON_SURFACE));
-        sobre.addView(texto("O ERP de bolso do autônomo. Os dados do negócio "
-                + "ficam no seu aparelho e o app trabalha offline; a internet "
-                + "é só para confirmar conta e plano.",
+        sobre.addView(texto("O ERP de bolso do autônomo. O app trabalha "
+                + "offline e seus dados ficam no aparelho; com a sincronização "
+                + "ligada, eles também ficam guardados na sua conta na nuvem.",
                 14, false, ON_SURFACE_VARIANT));
+        long manut = prefs().getLong("manutencao_ultima_ms", 0);
+        if (manut > 0)
+            sobre.addView(texto("Manutenção automática (backup e sync de "
+                    + "madrugada): última em "
+                    + new java.text.SimpleDateFormat("dd/MM 'às' HH:mm",
+                            new java.util.Locale("pt", "BR"))
+                            .format(new java.util.Date(manut)),
+                    12, false, ON_SURFACE_VARIANT));
+        sobre.addView(espaco(8));
+        LinearLayout lbSobre = linha();
+        lbSobre.addView(pill("Verificar atualização", SURFACE, PRIMARY,
+                v -> verificarAtualizacaoManual()));
+        sobre.addView(lbSobre);
         content.addView(sobre);
     }
     private View interruptorAviso(String rotulo, String chave) {

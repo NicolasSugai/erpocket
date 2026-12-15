@@ -80,7 +80,7 @@ public class Db extends SQLiteOpenHelper {
     /** Id do lançamento criado na última venda (para vincular pedido de marketplace). */
     public long ultimoLancamentoId = 0;
 
-    public Db(Context ctx) { super(ctx, "erpocket.db", null, 6); }
+    public Db(Context ctx) { super(ctx, "erpocket.db", null, 7); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto', arquivado INTEGER DEFAULT 0)");
@@ -89,6 +89,7 @@ public class Db extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE pedidos(id INTEGER PRIMARY KEY AUTOINCREMENT, produto_id INTEGER, cliente_id INTEGER, qtd INTEGER, total REAL, data TEXT, exemplo INTEGER DEFAULT 0, grupo TEXT DEFAULT '')");
         criarTabelasV3(db);
         criarTabelasV6(db);
+        criarSyncV7(db);
     }
     private void criarTabelasV6(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS pagamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, lancamento_id INTEGER DEFAULT 0, pedido_market_id INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, tipo TEXT DEFAULT '', codigo TEXT DEFAULT '', valor REAL DEFAULT 0, status TEXT DEFAULT 'aguardando', data_criacao TEXT DEFAULT '', data_confirmacao TEXT DEFAULT '', comprovante_nome TEXT DEFAULT '', txid TEXT DEFAULT '')");
@@ -133,6 +134,77 @@ public class Db extends SQLiteOpenHelper {
             addColuna(db, "fornecedores", "chave_pix", "TEXT DEFAULT ''");
             criarTabelasV6(db);
         }
+        if (o < 7) criarSyncV7(db);
+    }
+
+    /** Tabelas que sincronizam com a nuvem (v0.9). */
+    public static final String[] TABELAS_SYNC = {"produtos", "clientes",
+            "fornecedores", "lancamentos", "pedidos", "pedidos_market",
+            "etapas_historico", "fidelidade_resgates", "pagamentos"};
+
+    /**
+     * v0.9 sync: cada registro ganha uuid estável + sync_updated (epoch ms)
+     * + sync_dirty. Triggers cuidam disso sozinhos em qualquer escrita do
+     * app (nenhum fluxo antigo muda): insert ganha uuid, update local marca
+     * dirty com relógio novo, delete vira tombstone pra propagar a exclusão.
+     * A escrita do próprio sync sempre mexe em sync_updated, e é isso que
+     * o trigger de update usa pra não se marcar dirty de novo.
+     * Migração: registros existentes ganham uuid e dirty=1 (sobem no
+     * primeiro sync; legacy_id = id local vai junto).
+     */
+    private void criarSyncV7(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(chave TEXT PRIMARY KEY, valor TEXT DEFAULT '')");
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_tombstones(tabela TEXT, uuid TEXT,"
+                + " deleted_ms INTEGER, PRIMARY KEY(tabela, uuid))");
+        String uuidExpr = "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2)))"
+                + " || '-4' || substr(lower(hex(randomblob(2))),2) || '-'"
+                + " || substr('89ab', abs(random()) % 4 + 1, 1)"
+                + " || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))";
+        for (String t : TABELAS_SYNC) {
+            addColuna(db, t, "uuid", "TEXT");
+            addColuna(db, t, "sync_updated", "INTEGER DEFAULT 0");
+            addColuna(db, t, "sync_dirty", "INTEGER DEFAULT 1");
+            db.execSQL("UPDATE " + t + " SET uuid=(" + uuidExpr + ") WHERE uuid IS NULL OR uuid=''");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_" + t + "_uuid ON " + t + "(uuid)");
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + t + "_sync_ins");
+            db.execSQL("CREATE TRIGGER trg_" + t + "_sync_ins AFTER INSERT ON " + t
+                    + " WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN"
+                    + " UPDATE " + t + " SET uuid=(" + uuidExpr + "),"
+                    + " sync_updated=CASE WHEN NEW.sync_updated>0 THEN NEW.sync_updated"
+                    + " ELSE CAST(strftime('%s','now') AS INTEGER)*1000 END,"
+                    + " sync_dirty=CASE WHEN NEW.sync_updated>0 THEN NEW.sync_dirty ELSE 1 END"
+                    + " WHERE id=NEW.id; END");
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + t + "_sync_upd");
+            db.execSQL("CREATE TRIGGER trg_" + t + "_sync_upd AFTER UPDATE ON " + t
+                    + " WHEN NEW.sync_updated = OLD.sync_updated"
+                    + " AND NEW.sync_dirty = OLD.sync_dirty BEGIN"
+                    + " UPDATE " + t + " SET"
+                    + " sync_updated=CAST(strftime('%s','now') AS INTEGER)*1000,"
+                    + " sync_dirty=1 WHERE id=NEW.id; END");
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + t + "_sync_del");
+            db.execSQL("CREATE TRIGGER trg_" + t + "_sync_del AFTER DELETE ON " + t
+                    + " WHEN OLD.uuid IS NOT NULL AND OLD.uuid<>''"
+                    + " AND COALESCE((SELECT valor FROM sync_meta WHERE chave='suprimir'),'')<>'1'"
+                    + " BEGIN INSERT OR REPLACE INTO sync_tombstones(tabela, uuid, deleted_ms)"
+                    + " VALUES('" + t + "', OLD.uuid,"
+                    + " CAST(strftime('%s','now') AS INTEGER)*1000); END");
+        }
+    }
+
+    public String syncMeta(String chave) {
+        try {
+            Cursor c = getReadableDatabase().rawQuery(
+                    "SELECT valor FROM sync_meta WHERE chave=?", new String[]{chave});
+            String v = c.moveToFirst() ? c.getString(0) : "";
+            c.close();
+            return v == null ? "" : v;
+        } catch (Exception e) { return ""; }
+    }
+    public void syncMeta(String chave, String valor) {
+        ContentValues v = new ContentValues();
+        v.put("chave", chave); v.put("valor", valor);
+        getWritableDatabase().insertWithOnConflict("sync_meta", null, v,
+                SQLiteDatabase.CONFLICT_REPLACE);
     }
     private void addColuna(SQLiteDatabase db, String tabela, String coluna, String tipo) {
         Cursor c = db.rawQuery("PRAGMA table_info(" + tabela + ")", null);
@@ -386,6 +458,12 @@ public class Db extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            // importação substitui tudo: sem tombstones dos deletes locais;
+            // o próximo sync apaga da nuvem o que não veio no backup
+            ContentValues sup = new ContentValues();
+            sup.put("chave", "suprimir"); sup.put("valor", "1");
+            db.insertWithOnConflict("sync_meta", null, sup,
+                    SQLiteDatabase.CONFLICT_REPLACE);
             db.delete("pagamentos", null, null);
             db.delete("pedidos_market", null, null);
             db.delete("fidelidade_resgates", null, null);
@@ -490,6 +568,15 @@ public class Db extends SQLiteOpenHelper {
                 v.put("txid", pg.txid == null ? "" : pg.txid);
                 db.insertOrThrow("pagamentos", null, v);
             }
+            ContentValues sup2 = new ContentValues();
+            sup2.put("chave", "suprimir"); sup2.put("valor", "");
+            db.insertWithOnConflict("sync_meta", null, sup2,
+                    SQLiteDatabase.CONFLICT_REPLACE);
+            ContentValues sub = new ContentValues();
+            sub.put("chave", "substituir_nuvem"); sub.put("valor", "1");
+            db.insertWithOnConflict("sync_meta", null, sub,
+                    SQLiteDatabase.CONFLICT_REPLACE);
+            db.delete("sync_tombstones", null, null);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -926,11 +1013,24 @@ public class Db extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            ContentValues sup = new ContentValues();
+            sup.put("chave", "suprimir"); sup.put("valor", "1");
+            db.insertWithOnConflict("sync_meta", null, sup,
+                    SQLiteDatabase.CONFLICT_REPLACE);
             for (String t : new String[]{"pagamentos", "pedidos_market", "fidelidade_resgates",
                     "etapas_historico", "pedidos", "lancamentos", "clientes",
                     "fornecedores", "produtos"})
                 db.delete(t, null, null);
             db.execSQL("DELETE FROM sqlite_sequence");
+            db.delete("sync_tombstones", null, null);
+            ContentValues sup2 = new ContentValues();
+            sup2.put("chave", "suprimir"); sup2.put("valor", "");
+            db.insertWithOnConflict("sync_meta", null, sup2,
+                    SQLiteDatabase.CONFLICT_REPLACE);
+            ContentValues sub = new ContentValues();
+            sub.put("chave", "substituir_nuvem"); sub.put("valor", "1");
+            db.insertWithOnConflict("sync_meta", null, sub,
+                    SQLiteDatabase.CONFLICT_REPLACE);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

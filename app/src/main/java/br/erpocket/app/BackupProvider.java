@@ -50,6 +50,8 @@ public class BackupProvider extends ContentProvider {
         String nome = uri.getLastPathSegment();
         if (nome != null && nome.toLowerCase().endsWith(".pdf"))
             return "application/pdf";
+        if (nome != null && nome.toLowerCase().endsWith(".apk"))
+            return "application/vnd.android.package-archive";
         return "application/json";
     }
 

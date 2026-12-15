@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.erpocket.app"
-    android:versionCode="9" android:versionName="0.8.1">
+    android:versionCode="10" android:versionName="0.9">
     <!-- Avisos locais (v0.4): notificação diária de contas/estoque/prêmios.
          Sem servidor; se a permissão for negada, fica só a central interna. -->
-    <!-- v0.8: internet só para conta/plano (Supabase); dados do negócio seguem locais -->
+    <!-- v0.9: internet para conta/plano + sync/backup na nuvem (Supabase); app segue offline-first -->
     <!-- v0.8.1: allowBackup=false — o Auto Backup do Android NÃO copia
          dados/prefs (a chave Pix fica nas prefs e não vai pra nuvem do
          Google). Impacto: trocar/restaurar aparelho não traz os dados
          sozinho; o caminho é o backup JSON exportável do app. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- v0.9: instalar atualização baixada pelo próprio app (1 toque do usuário) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
@@ -31,6 +34,15 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- Resumo diário de avisos + reagendamento ao reiniciar o aparelho -->
+        <!-- Janela de manutenção ~3h: backup + sync + atualização (v0.9) -->
+        <receiver
+            android:name=".Manutencao"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="br.erpocket.app.MANUTENCAO" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".Avisos"
             android:exported="false">

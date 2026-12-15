@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.9.0] - 2026-12-15
+
+Nuvem de verdade, sem perder o offline:
+
+- **Sincronização offline-first** (Configurações → Nuvem e backup):
+  catálogo, clientes, fornecedores, lançamentos, pedidos, etapas,
+  fidelidade e ajustes sobem pra conta do usuário e baixam em outro
+  aparelho com o mesmo login. Cada registro tem uuid + relógio de
+  edição; exclusão propaga; conflito entre aparelhos resolve pela
+  edição mais recente, sem registro sumir. Ligar/desligar, "só no
+  Wi-Fi", sincronizar agora e estado visível. Somente-leitura baixa
+  e consulta, sem enviar escrita. Servidor fora do ar não trava nada:
+  o app segue offline e tenta depois
+- **Backup automático sem rotina manual**: cópia diária no aparelho
+  (últimas 7) + cópia diária na nuvem, restaurar dos dois lugares
+  com confirmação. Janela de manutenção ~3h (alarme do próprio
+  aparelho): backup, sync e verificação de atualização fora do
+  horário comercial
+- **Atualização pelo app**: verifica versão nova (config remota no
+  Supabase, com release do GitHub de reserva), avisa na tela inicial
+  e baixa/abre o instalador com 1 toque — o Android ainda pede a
+  confirmação do usuário fora da loja, sem caçar link. Config
+  remota também carrega mensagem de manutenção e feature flags
+- Anexos/comprovantes sobem e descem da pasta privada da conta
+- Migração local v7 sem perda (uuid nos registros existentes);
+  migração do servidor em `supabase/supabase-sync-v09.sql`
+  (pagamentos, chave Pix do fornecedor e config_app) — até rodar,
+  o app pula essas partes sem quebrar o resto
+
 ## [0.8.1] - 2026-12-15
 
 Correções da auditoria de dignidade (textos honestos + código):

@@ -40,7 +40,7 @@ import java.util.Locale;
 public class Backup {
 
     public static final int FORMATO = 5;
-    public static final String VERSAO_APP = "0.8.1";
+    public static final String VERSAO_APP = "0.9";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -98,7 +98,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 6);
+        raiz.put("schema", 7);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 

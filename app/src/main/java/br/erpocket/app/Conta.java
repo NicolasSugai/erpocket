@@ -500,6 +500,21 @@ public class Conta {
         });
     }
 
+    // ---------- acesso pro sync (v0.9) ----------
+    public String uid() { return prefs().getString("uid", ""); }
+
+    /**
+     * Access token válido (refresh se preciso), chamando da thread de
+     * fundo do sync. Lança exceção se a sessão morreu ou sem rede —
+     * quem chama trata como "tenta de novo depois", sem perder nada.
+     */
+    public String tokenValido() throws Exception {
+        garantirAccessToken();
+        String t = accessToken();
+        if (t.isEmpty()) throw new Exception("sem sessao");
+        return t;
+    }
+
     /** Sair: encerra no servidor (best-effort) e limpa tudo local. */
     public void sair() {
         final String token = accessToken();

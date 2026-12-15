@@ -108,8 +108,8 @@ Suporte direto com o Nicolas, em dias úteis (resposta em até 2 dias
 | Radar MEI, precificação, fiado | ✅ | ✅ |
 | Backup manual em arquivo | ✅ | ✅ |
 | Conta própria com login | ✅ | ✅ |
-| Nuvem e sincronização entre aparelhos | — | — ainda não incluído (roteiro, sem data) |
-| Backup automático | — | — ainda não incluído (roteiro, sem data) |
+| Nuvem e sincronização entre aparelhos | ✅ | ✅ |
+| Backup automático (aparelho + nuvem, diário) | ✅ | ✅ |
 | Pedidos Mercado Livre/Shopee automáticos | manual | manual — automático ainda não incluído (roteiro, sem data) |
 | Cobrança Pix gerada no app (confirmação manual) | ✅ | ✅ |
 | Baixa automática da cobrança Pix e boleto registrado | — | — ainda não incluídos (roteiro, sem data) |
@@ -121,9 +121,9 @@ Suporte direto com o Nicolas, em dias úteis (resposta em até 2 dias
 (**R$ 14,90/mês** ou **R$ 149/ano**; quem veio do Acesso Antecipado
 paga 50% no primeiro ano — **R$ 74,50** no plano anual): ele mantém o
 acesso completo ao app atual pelo período contratado e cobre a
-manutenção do app e da conta. Nuvem/sincronização, backup automático,
-pedidos automáticos de marketplace, baixa automática Pix, boleto
-registrado e nota fiscal **ainda não fazem parte do Pro** — são
+manutenção do app e da conta, com sincronização na nuvem e backup
+automático. Pedidos automáticos de marketplace, baixa automática Pix,
+boleto registrado e nota fiscal **ainda não fazem parte do Pro** — são
 roteiro, sem data, e só serão cobrados como recurso quando existirem.
 Ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis
 (com a conta logada) — nada se perde; importar/restaurar backup exige
@@ -155,23 +155,24 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
 
 ## Seus dados: offline, backup e segurança
 
-- **Offline no dia a dia:** vendas, clientes e financeiro ficam
-  **só no seu celular** (banco local) nesta fase, por até **30 dias
-  sem revalidar o plano** (e nunca além do vencimento dele). Depois
-  disso, a internet entra uma vez para revalidar conta e plano —
-  funciona na feira, na rua e na entrega, sem internet.
-- **Ninguém vê seus dados do negócio** — nem o desenvolvedor. Não há
-  rastreamento nem envio dos dados do negócio nesta versão; o servidor
-  guarda só sua conta e o plano.
-- **Backup é com você (por enquanto):** com a conta logada, em
-  **Configurações → Backup**, exporte um arquivo
-  `erpocket-backup-AAAA-MM-DD.json` e guarde onde quiser (Drive,
-  WhatsApp pra você mesmo, e-mail). No celular novo, importar/restaurar
-  exige plano ativo. O arquivo é JSON **sem senha** e inclui sua chave
+- **Offline-first:** vendas, clientes e financeiro trabalham no
+  **banco local do celular**, sem internet, por até **30 dias sem
+  revalidar o plano** (e nunca além do vencimento dele). Com a
+  sincronização ligada, os dados também ficam na sua conta na nuvem
+  e baixam em outro aparelho com seu login — funciona na feira, na
+  rua e na entrega, e sincroniza quando houver rede (ou de madrugada,
+  na janela automática das ~3h).
+- **Seus dados são só seus:** sem rastreamento e sem publicidade; na
+  nuvem, regras de segurança do banco (RLS) garantem que cada conta
+  só enxerga os próprios dados. Dá pra desligar a sincronização em
+  **Configurações → Nuvem e backup** (aí fica tudo só no aparelho).
+- **Backup automático + manual:** todo dia o app guarda cópia no
+  aparelho (últimas 7) e, com sync ligado, na nuvem; restaurar dos
+  dois lugares fica em **Configurações → Nuvem e backup**. E continua
+  o arquivo exportável `erpocket-backup-AAAA-MM-DD.json` pra guardar
+  onde quiser. O arquivo é JSON **sem senha** e inclui sua chave
   Pix — **guarde em lugar seguro**, porque quem tiver o arquivo
-  consegue ler os dados. **Faça isso de tempos em tempos** — se o
-  celular quebrar sem backup, os dados vão junto. Backup automático na
-  nuvem é roteiro, sem data, e hoje não faz parte do Pro.
+  consegue ler os dados.
 - **Código aberto:** você pode auditar tudo neste repositório (MIT).
   Seus dados são seus, com exportação completa a qualquer momento —
   inclusive ao fim dos 12 meses de acesso antecipado, quando eles
@@ -190,10 +191,10 @@ e-mail uma senha temporária, trocada no primeiro acesso.
 Para os selecionados, o acesso antecipado é **gratuito por 12 meses**,
 sem limite de pedidos. O Pro (R$ 14,90/mês ou R$ 149/ano; R$ 74,50 no
 primeiro ano anual de quem veio do antecipado) já pode ser assinado
-via Pix e mantém o acesso completo ao app atual pelo período
-contratado. Nuvem/sync, backup automático, marketplace automático,
-baixa automática Pix, boleto registrado e nota fiscal ainda não fazem
-parte dele — roteiro, sem data. Ao fim dos 12 meses, seus dados
+via Pix e mantém o acesso completo ao app pelo período contratado,
+com sincronização na nuvem e backup automático. Marketplace
+automático, baixa automática Pix, boleto registrado e nota fiscal
+ainda não fazem parte dele — roteiro, sem data. Ao fim dos 12 meses, seus dados
 continuam consultáveis e exportáveis com a conta logada.
 
 **Preciso de internet para usar?**
@@ -238,7 +239,7 @@ quem vende. O código é aberto e o desenvolvimento é público neste repo.
 1. **Agora:** acesso antecipado para selecionados (grátis por 12 meses)
    e Pro assinável via Pix mantendo o acesso completo ao app atual;
    correções a partir de feedback de quem vende de verdade
-2. **Roteiro, sem data:** nuvem + sincronização + backup automático
+2. **Feito (v0.9):** nuvem + sincronização offline-first + backup automático diário (aparelho e nuvem) + atualização pelo app
 3. **Roteiro, sem data:** pedidos automáticos do Mercado Livre, depois
    Shopee; cobrança Pix com baixa automática e boleto registrado
 4. **Roteiro, sem data:** nota fiscal via provedor, versão web/PWA
