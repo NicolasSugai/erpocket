@@ -4,12 +4,11 @@
 # tem nenhuma dependência externa, então as ferramentas do SDK bastam.
 set -e
 cd "$(dirname "$0")"
-TC="${ERPOCKET_TOOLCHAIN:-$HOME/workspace/erpocket/toolchain}"
-export JAVA_HOME="${JAVA_HOME:-$TC/jdk17}"
+TC="$HOME/workspace/erpocket/toolchain"
+export JAVA_HOME="$TC/jdk17"
 export PATH="$JAVA_HOME/bin:$PATH"
-SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$TC/android-sdk}}"
-BT="$SDK/build-tools/34.0.0"
-ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+BT="$TC/android-sdk/build-tools/34.0.0"
+ANDROID_JAR="$TC/android-sdk/platforms/android-34/android.jar"
 SRC="app/src/main"
 OUT="build-manual"
 rm -rf "$OUT" && mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/res-flat"
@@ -42,6 +41,6 @@ if [ ! -f debug.keystore ]; then
     -dname "CN=Android Debug,O=Erpocket,C=BR" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android \
-  --key-pass pass:android --out ../erpocket-v0.1.apk "$OUT/aligned.apk"
-"$BT/apksigner" verify ../erpocket-v0.1.apk && echo "Assinatura OK"
-ls -lh ../erpocket-v0.1.apk
+  --key-pass pass:android --out ../erpocket-v0.2.apk "$OUT/aligned.apk"
+"$BT/apksigner" verify ../erpocket-v0.2.apk && echo "Assinatura OK"
+ls -lh ../erpocket-v0.2.apk

@@ -2,17 +2,26 @@ package br.erpocket.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -21,277 +30,922 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
+/**
+ * Erpocket v0.2 — design "Warm Clarity" (Google Stitch).
+ * Telas: Relatórios, Lançamento Rápido, Gestão de Clientes, Catálogo.
+ * Radar MEI, calculadora de preço e lista de lançamentos seguem acessíveis.
+ */
 public class MainActivity extends Activity {
 
     private Db db;
     private LinearLayout content;
-    private LinearLayout tabBar;
-    private String telaAtual = "inicio";
+    private LinearLayout navBar;
+    private String telaAtual = "relatorios";
 
-    private static final int VERDE = Color.rgb(27, 122, 62);
-    private static final int VERDE_CLARO = Color.rgb(232, 245, 233);
-    private static final int CINZA = Color.rgb(90, 90, 90);
-    private static final int VERMELHO = Color.rgb(183, 28, 28);
-    private static final int AMARELO_BG = Color.rgb(255, 248, 225);
+    // estado de tela
+    private int periodo = 2;               // 0 hoje, 1 7 dias, 2 este mês
+    private String filtroRetorno = "todos"; // todos | produto | servico
+    private String filtroCatalogo = "todos";
+    private String buscaCatalogo = "";
+    private String filtroClientes = "todos"; // todos | aberto | emdia
+    private String buscaClientes = "";
+    private String tipoLanc = "produto";    // produto | servico | despesa
+    private int margemSel = 45;
+    private String pagamentoSel = "Pix";
+    private int qtdLanc = 1;
+    private String lancNome = "", lancCusto = "", lancPreco = "";
+    private double precificarCusto = 0;
+
+    // ---- tokens Warm Clarity ----
+    private static final int PRIMARY = Color.parseColor("#006B5E");
+    private static final int PRIMARY_CONTAINER = Color.parseColor("#8AD6C5");
+    private static final int ON_PRIMARY_CONTAINER = Color.parseColor("#00201B");
+    private static final int MENTA_CLARA = Color.parseColor("#D9F0E7");
+    private static final int SECONDARY = Color.parseColor("#9C4A00");
+    private static final int SECONDARY_CONTAINER = Color.parseColor("#FFEBDC");
+    private static final int ON_SECONDARY_CONTAINER = Color.parseColor("#331200");
+    private static final int TERTIARY = Color.parseColor("#FF8A2A");
+    private static final int TERTIARY_CONTAINER = Color.parseColor("#FFE9D2");
+    private static final int BACKGROUND = Color.parseColor("#F7F3EC");
+    private static final int SURFACE = Color.parseColor("#FFFBF4");
+    private static final int SURFACE_VARIANT = Color.parseColor("#EDE6DA");
+    private static final int ON_SURFACE = Color.parseColor("#1E1B16");
+    private static final int ON_SURFACE_VARIANT = Color.parseColor("#4A463F");
+    private static final int OUTLINE = Color.parseColor("#7A756B");
+    private static final int OUTLINE_VARIANT = Color.parseColor("#D8D0C2");
+    private static final int ERROR = Color.parseColor("#BA1A1A");
 
     private String brl(double v) {
         return NumberFormat.getCurrencyInstance(new Locale("pt", "BR")).format(v);
     }
-    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+    private void aviso(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    private SharedPreferences prefs() { return getSharedPreferences("erpocket", MODE_PRIVATE); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         db = new Db(this);
-        SharedPreferences prefs = getSharedPreferences("erpocket", MODE_PRIVATE);
-        if (db.vazio() && !prefs.getBoolean("exemplos_apagados", false)) {
-            db.semearExemplos();
-        }
+        if (db.vazio() && !prefs().getBoolean("exemplos_apagados", false)) db.semearExemplos();
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
-
-        TextView titulo = new TextView(this);
-        titulo.setText("Erpocket");
-        titulo.setTextSize(24);
-        titulo.setTypeface(null, Typeface.BOLD);
-        titulo.setTextColor(Color.WHITE);
-        titulo.setBackgroundColor(VERDE);
-        titulo.setPadding(dp(16), dp(14), dp(16), dp(14));
-        root.addView(titulo);
+        root.setBackgroundColor(BACKGROUND);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(16), dp(16), dp(24));
+        content.setPadding(dp(18), dp(18), dp(18), dp(28));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        tabBar = new LinearLayout(this);
-        tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setBackgroundColor(VERDE_CLARO);
-        String[][] abas = {{"inicio", "Início"}, {"produtos", "Produtos"}, {"vender", "Vender"},
-                {"clientes", "Clientes"}, {"dinheiro", "Dinheiro"}};
-        for (String[] aba : abas) {
-            Button btn = new Button(this);
-            btn.setText(aba[1]);
-            btn.setTextSize(13);
-            final String destino = aba[0];
-            btn.setOnClickListener(v -> mostrar(destino));
-            tabBar.addView(btn, new LinearLayout.LayoutParams(0, dp(56), 1));
-        }
-        root.addView(tabBar);
+        navBar = montarNav();
+        root.addView(navBar);
         setContentView(root);
-        mostrar("inicio");
+        mostrar("relatorios");
     }
 
     private void mostrar(String tela) {
         telaAtual = tela;
         content.removeAllViews();
+        boolean comNav = tela.equals("relatorios") || tela.equals("catalogo");
+        navBar.setVisibility(comNav ? View.VISIBLE : View.GONE);
+        atualizarNav();
         switch (tela) {
-            case "produtos": telaProdutos(); break;
-            case "vender": telaVender(); break;
+            case "catalogo": telaCatalogo(); break;
+            case "lancar": telaLancar(); break;
             case "clientes": telaClientes(); break;
             case "dinheiro": telaDinheiro(); break;
             case "precificar": telaPrecificar(); break;
             case "mei": telaMei(); break;
-            default: telaInicio();
+            default: telaRelatorios();
         }
     }
 
-    // ---------- componentes ----------
+    // ---------- bottom nav (Relatórios / Lançar / Catálogo) ----------
+    private TextView navRelIcon, navRelLabel, navCatIcon, navCatLabel;
+    private LinearLayout montarNav() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(Color.WHITE);
+        nav.setPadding(dp(12), dp(8), dp(12), dp(10));
+        nav.setElevation(dp(6));
+
+        LinearLayout rel = new LinearLayout(this);
+        rel.setOrientation(LinearLayout.VERTICAL);
+        rel.setGravity(Gravity.CENTER);
+        navRelIcon = texto("▤", 20, true, PRIMARY); navRelIcon.setGravity(Gravity.CENTER);
+        navRelLabel = texto("Relatórios", 12, true, PRIMARY); navRelLabel.setGravity(Gravity.CENTER);
+        rel.addView(navRelIcon); rel.addView(navRelLabel);
+        rel.setOnClickListener(v -> mostrar("relatorios"));
+        nav.addView(rel, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout meio = new LinearLayout(this);
+        meio.setOrientation(LinearLayout.VERTICAL);
+        meio.setGravity(Gravity.CENTER);
+        TextView mais = texto("+", 26, true, Color.WHITE);
+        mais.setGravity(Gravity.CENTER);
+        mais.setBackground(rounded(PRIMARY, 999, 0, 0));
+        LinearLayout.LayoutParams lpMais = new LinearLayout.LayoutParams(dp(52), dp(52));
+        mais.setLayoutParams(lpMais);
+        TextView labLanc = texto("Lançar", 12, true, ON_SURFACE_VARIANT);
+        labLanc.setGravity(Gravity.CENTER);
+        meio.addView(mais); meio.addView(labLanc);
+        meio.setOnClickListener(v -> { tipoLanc = "produto"; mostrar("lancar"); });
+        nav.addView(meio, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout cat = new LinearLayout(this);
+        cat.setOrientation(LinearLayout.VERTICAL);
+        cat.setGravity(Gravity.CENTER);
+        navCatIcon = texto("▦", 20, true, OUTLINE); navCatIcon.setGravity(Gravity.CENTER);
+        navCatLabel = texto("Catálogo", 12, true, OUTLINE); navCatLabel.setGravity(Gravity.CENTER);
+        cat.addView(navCatIcon); cat.addView(navCatLabel);
+        cat.setOnClickListener(v -> mostrar("catalogo"));
+        nav.addView(cat, new LinearLayout.LayoutParams(0, -2, 1));
+        return nav;
+    }
+    private void atualizarNav() {
+        boolean rel = telaAtual.equals("relatorios");
+        navRelIcon.setTextColor(rel ? PRIMARY : OUTLINE);
+        navRelLabel.setTextColor(rel ? PRIMARY : OUTLINE);
+        navCatIcon.setTextColor(!rel ? PRIMARY : OUTLINE);
+        navCatLabel.setTextColor(!rel ? PRIMARY : OUTLINE);
+    }
+
+    // ---------- primitivas Warm Clarity ----------
+    private GradientDrawable rounded(int fundo, int raioDp, int bordaCor, int bordaDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fundo);
+        g.setCornerRadius(dp(raioDp));
+        if (bordaDp > 0) g.setStroke(dp(bordaDp), bordaCor);
+        return g;
+    }
+    private GradientDrawable tracejado(int fundo, int raioDp, int bordaCor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fundo);
+        g.setCornerRadius(dp(raioDp));
+        g.setStroke(dp(1), bordaCor, dp(6), dp(4));
+        return g;
+    }
     private TextView texto(String s, float tamanho, boolean negrito, int cor) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(tamanho); t.setTextColor(cor);
-        if (negrito) t.setTypeface(null, Typeface.BOLD);
-        t.setPadding(0, dp(4), 0, dp(4));
+        if (negrito) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return t;
     }
-    private Button botaoGrande(String s, View.OnClickListener acao) {
-        Button btn = new Button(this);
-        btn.setText(s); btn.setTextSize(17);
-        btn.setMinHeight(dp(56));
-        btn.setOnClickListener(acao);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(6), 0, dp(6));
-        btn.setLayoutParams(lp);
-        return btn;
-    }
-    private LinearLayout cartao(int fundo) {
+    private LinearLayout card(int fundo, int raio) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackgroundColor(fundo);
-        c.setPadding(dp(16), dp(12), dp(16), dp(12));
+        c.setBackground(rounded(fundo, raio, OUTLINE_VARIANT, fundo == SURFACE ? 1 : 0));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(6), 0, dp(6));
         c.setLayoutParams(lp);
         return c;
     }
+    /** Card "sugestão gentil": pêssego, borda tracejada laranja. */
+    private LinearLayout cardGentil() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(tracejado(SECONDARY_CONTAINER, 18, TERTIARY));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(6), 0, dp(6));
+        c.setLayoutParams(lp);
+        return c;
+    }
+    private TextView pill(String s, int fundo, int corTexto, View.OnClickListener acao) {
+        TextView t = texto(s, 14, true, corTexto);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(fundo, 999, fundo == SURFACE ? OUTLINE_VARIANT : 0, fundo == SURFACE ? 1 : 0));
+        t.setPadding(dp(16), dp(10), dp(16), dp(10));
+        if (acao != null) t.setOnClickListener(acao);
+        return t;
+    }
+    private TextView cta(String s, View.OnClickListener acao) {
+        TextView t = texto(s, 16, true, Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(PRIMARY, 999, 0, 0));
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setOnClickListener(acao);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(12), 0, dp(6));
+        t.setLayoutParams(lp);
+        return t;
+    }
+    private TextView chip(String s, boolean selecionado, View.OnClickListener acao) {
+        TextView t = texto(s, 14, selecionado, selecionado ? PRIMARY : ON_SURFACE_VARIANT);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(selecionado ? MENTA_CLARA : SURFACE, 999,
+                selecionado ? PRIMARY_CONTAINER : OUTLINE_VARIANT, 1));
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(0, 0, dp(8), 0);
+        t.setLayoutParams(lp);
+        if (acao != null) t.setOnClickListener(acao);
+        return t;
+    }
+    /** Segmented control: opções em trilho bege, selecionada branca. */
+    private LinearLayout segmented(String[] rotulos, int selecionado, java.util.function.IntConsumer aoTocar) {
+        LinearLayout trilho = new LinearLayout(this);
+        trilho.setOrientation(LinearLayout.HORIZONTAL);
+        trilho.setBackground(rounded(SURFACE_VARIANT, 999, 0, 0));
+        trilho.setPadding(dp(4), dp(4), dp(4), dp(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(8), 0, dp(8));
+        trilho.setLayoutParams(lp);
+        for (int i = 0; i < rotulos.length; i++) {
+            final int idx = i;
+            TextView t = texto(rotulos[i], 14, i == selecionado, i == selecionado ? PRIMARY : ON_SURFACE_VARIANT);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(8), dp(9), dp(8), dp(9));
+            if (i == selecionado) t.setBackground(rounded(Color.WHITE, 999, 0, 0));
+            t.setOnClickListener(v -> aoTocar.accept(idx));
+            trilho.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        return trilho;
+    }
+    private LinearLayout linha() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+    private View espaco(int alturaDp) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(alturaDp)));
+        return v;
+    }
     private EditText campo(String dica, boolean numero) {
         EditText e = new EditText(this);
-        e.setHint(dica); e.setTextSize(17);
+        e.setHint(dica); e.setTextSize(16); e.setTextColor(ON_SURFACE);
+        e.setHintTextColor(OUTLINE);
+        e.setBackground(rounded(SURFACE, 12, OUTLINE_VARIANT, 1));
+        e.setPadding(dp(14), dp(12), dp(14), dp(12));
         if (numero) e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        e.setLayoutParams(lp);
         return e;
     }
     private double lerNumero(EditText e) {
         try { return Double.parseDouble(e.getText().toString().trim().replace(",", ".")); }
         catch (Exception ex) { return 0; }
     }
-    private void aviso(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
-
-    // ---------- Início ----------
-    private void telaInicio() {
-        double sobrou = db.receitasMes() - db.despesasMes();
-        LinearLayout card = cartao(VERDE_CLARO);
-        card.addView(texto("Sobrou pra mim este mês", 16, false, CINZA));
-        TextView valor = texto(brl(sobrou), 34, true, sobrou >= 0 ? VERDE : VERMELHO);
-        card.addView(valor);
-        card.addView(texto("Entrou " + brl(db.receitasMes()) + "  •  Saiu " + brl(db.despesasMes()), 15, false, CINZA));
-        content.addView(card);
-
-        LinearLayout linha = new LinearLayout(this);
-        linha.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout c1 = cartao(Color.rgb(245, 245, 245));
-        c1.addView(texto("Vendas de hoje", 14, false, CINZA));
-        c1.addView(texto(brl(db.vendasHoje()), 20, true, Color.BLACK));
-        LinearLayout c2 = cartao(AMARELO_BG);
-        c2.addView(texto("A receber / a pagar", 14, false, CINZA));
-        c2.addView(texto(brl(db.aReceber()) + " / " + brl(db.aPagar()), 18, true, Color.BLACK));
-        linha.addView(c1, new LinearLayout.LayoutParams(0, -2, 1));
-        linha.addView(c2, new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(linha);
-
-        content.addView(botaoGrande("🛒  Vender", v -> mostrar("vender")));
-        content.addView(botaoGrande("💸  Lançar gasto", v -> dialogoGasto()));
-        content.addView(botaoGrande("📦  Produtos e estoque", v -> mostrar("produtos")));
-        content.addView(botaoGrande("👥  Clientes", v -> mostrar("clientes")));
-        content.addView(botaoGrande("🏷️  Quanto cobrar? (precificação)", v -> mostrar("precificar")));
-        content.addView(botaoGrande("🎯  Radar do limite MEI", v -> mostrar("mei")));
-
-        if (db.temExemplos()) {
-            content.addView(texto("Você está vendo dados de exemplo para conhecer o app.", 14, false, CINZA));
-            content.addView(botaoGrande("Apagar dados de exemplo", v -> {
-                new AlertDialog.Builder(this)
-                        .setTitle("Apagar exemplos?")
-                        .setMessage("Produtos, clientes e lançamentos de exemplo serão apagados. O que você cadastrou fica.")
-                        .setPositiveButton("Apagar", (d, w) -> {
-                            db.apagarExemplos();
-                            getSharedPreferences("erpocket", MODE_PRIVATE).edit()
-                                    .putBoolean("exemplos_apagados", true).apply();
-                            aviso("Exemplos apagados. Bom começo!");
-                            mostrar("inicio");
-                        })
-                        .setNegativeButton("Cancelar", null)
-                        .show();
-            }));
-        }
+    private double parseNum(String s) {
+        try { return Double.parseDouble(s.trim().replace(",", ".")); }
+        catch (Exception ex) { return 0; }
     }
+    private String pct(double v) { return String.format(new Locale("pt", "BR"), "%.0f%%", v); }
 
-    // ---------- Produtos ----------
-    private void telaProdutos() {
-        content.addView(texto("Produtos e estoque", 22, true, Color.BLACK));
-        content.addView(botaoGrande("+  Novo produto", v -> dialogoProduto()));
-        List<Db.Produto> lista = db.produtos();
-        if (lista.isEmpty()) content.addView(texto("Nenhum produto ainda. Toque em \"Novo produto\" para começar.", 16, false, CINZA));
-        for (Db.Produto p : lista) {
-            boolean baixo = p.estoque <= 3;
-            LinearLayout card = cartao(baixo ? Color.rgb(255, 235, 238) : Color.rgb(245, 245, 245));
-            card.addView(texto(p.nome, 18, true, Color.BLACK));
-            card.addView(texto("Preço " + brl(p.preco) + "  •  Custo " + brl(p.custo)
-                    + "  •  Lucro " + brl(p.preco - p.custo) + " por venda", 15, false, CINZA));
-            card.addView(texto(baixo ? "⚠️ Estoque baixo: só " + p.estoque + " no estoque"
-                    : "Estoque: " + p.estoque + " unidades", 15, baixo, baixo ? VERMELHO : CINZA));
-            content.addView(card);
-        }
+    /** Topo das telas principais: logo + ERPOCKET + negócio + botão + Lançar. */
+    private View topoPrincipal() {
+        LinearLayout topo = linha();
+        TextView logo = texto("▦", 22, true, Color.WHITE);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(rounded(ON_PRIMARY_CONTAINER, 12, 0, 0));
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        topo.addView(logo);
+        LinearLayout nomes = new LinearLayout(this);
+        nomes.setOrientation(LinearLayout.VERTICAL);
+        nomes.setPadding(dp(12), 0, 0, 0);
+        nomes.addView(texto("ERPOCKET", 18, true, ON_SURFACE));
+        String negocio = prefs().getString("nome_negocio", "Seu negócio");
+        TextView sub = texto(negocio + "  ✎", 13, false, ON_SURFACE_VARIANT);
+        sub.setOnClickListener(v -> dialogoNomeNegocio());
+        nomes.addView(sub);
+        topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
+        topo.addView(pill("+ Lançar", PRIMARY, Color.WHITE, v -> { tipoLanc = "produto"; mostrar("lancar"); }));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(10));
+        topo.setLayoutParams(lp);
+        return topo;
     }
-
-    private void dialogoProduto() {
+    private void dialogoNomeNegocio() {
+        EditText nome = campo("Nome do seu negócio", false);
+        nome.setText(prefs().getString("nome_negocio", ""));
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
-        EditText nome = campo("Nome do produto", false);
-        EditText custo = campo("Quanto custou pra você (R$)", true);
-        EditText preco = campo("Preço de venda (R$)", true);
-        EditText estoque = campo("Quantidade em estoque", true);
-        form.addView(nome); form.addView(custo); form.addView(preco); form.addView(estoque);
+        form.addView(nome);
         new AlertDialog.Builder(this)
-                .setTitle("Novo produto")
+                .setTitle("Nome do negócio")
                 .setView(form)
                 .setPositiveButton("Salvar", (d, w) -> {
-                    if (nome.getText().toString().trim().isEmpty()) { aviso("Dê um nome ao produto"); return; }
-                    db.addProduto(nome.getText().toString().trim(), lerNumero(custo), lerNumero(preco),
-                            (int) lerNumero(estoque));
-                    aviso("Produto salvo!");
+                    String n = nome.getText().toString().trim();
+                    prefs().edit().putString("nome_negocio", n.isEmpty() ? "Seu negócio" : n).apply();
                     mostrar(telaAtual);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
     }
+    /** Cabeçalho de fluxo: ← título / subtítulo (+ ação opcional à direita). */
+    private View cabecalhoFluxo(String titulo, String subtitulo, String destinoVoltar, View acaoDireita) {
+        LinearLayout cab = linha();
+        TextView voltar = texto("←", 24, true, ON_SURFACE);
+        voltar.setPadding(0, 0, dp(14), 0);
+        voltar.setOnClickListener(v -> mostrar(destinoVoltar));
+        cab.addView(voltar);
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.addView(texto(titulo, 22, true, ON_SURFACE));
+        if (subtitulo != null) textos.addView(texto(subtitulo, 13, false, ON_SURFACE_VARIANT));
+        cab.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
+        if (acaoDireita != null) cab.addView(acaoDireita);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(8));
+        cab.setLayoutParams(lp);
+        return cab;
+    }
 
-    // ---------- Vender ----------
-    private void telaVender() {
-        content.addView(texto("Vender", 22, true, Color.BLACK));
-        List<Db.Produto> produtos = db.produtos();
-        if (produtos.isEmpty()) {
-            content.addView(texto("Cadastre um produto primeiro para poder vender.", 16, false, CINZA));
-            content.addView(botaoGrande("Cadastrar produto", v -> dialogoProduto()));
-            return;
+    // ---------- 1. Relatórios ----------
+    private String[] intervaloPeriodo() {
+        String hoje = Db.hoje();
+        if (periodo == 0) return new String[]{hoje, hoje};
+        if (periodo == 1) return new String[]{Db.deslocarDias(hoje, -6), hoje};
+        return new String[]{Db.mesAtual() + "-01", hoje};
+    }
+    private void telaRelatorios() {
+        content.addView(topoPrincipal());
+
+        LinearLayout chips = linha();
+        String[] rotulos = {"Hoje", "7 dias", "Este mês"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            chips.addView(chip(rotulos[i], periodo == i, v -> { periodo = idx; mostrar("relatorios"); }));
         }
-        content.addView(texto("O que você vendeu?", 16, false, CINZA));
-        Spinner spProduto = new Spinner(this);
-        String[] nomes = new String[produtos.size()];
-        for (int i = 0; i < produtos.size(); i++) {
-            Db.Produto p = produtos.get(i);
-            nomes[i] = p.nome + " — " + brl(p.preco) + " (estoque " + p.estoque + ")";
+        content.addView(chips);
+        content.addView(espaco(6));
+
+        String[] iv = intervaloPeriodo();
+        double faturamento = db.somaPeriodo("receita", iv[0], iv[1]);
+        double custos = db.somaPeriodo("despesa", iv[0], iv[1]);
+        double lucro = faturamento - custos;
+        int nVendas = db.vendasPeriodo(iv[0], iv[1]);
+
+        // variação vs. período anterior de mesma duração
+        int duracao = Db.diasEntre(iv[0], iv[1]) + 1;
+        String antFim = Db.deslocarDias(iv[0], -1);
+        String antInicio = Db.deslocarDias(antFim, -(duracao - 1));
+        double lucroAnt = db.somaPeriodo("receita", antInicio, antFim) - db.somaPeriodo("despesa", antInicio, antFim);
+
+        // card-herói
+        LinearLayout heroi = card(PRIMARY, 20);
+        heroi.setPadding(dp(20), dp(18), dp(20), dp(18));
+        LinearLayout linhaTopo = linha();
+        linhaTopo.addView(texto("Seu lucro livre", 15, true, PRIMARY_CONTAINER),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        String variacao;
+        if (lucroAnt == 0) variacao = lucro > 0 ? "▲ novo" : "—";
+        else {
+            double v = (lucro - lucroAnt) / Math.abs(lucroAnt) * 100;
+            variacao = (v >= 0 ? "▲ " : "▼ ") + pct(Math.abs(v)) + " vs. antes";
         }
-        spProduto.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, nomes));
-        content.addView(spProduto);
+        TextView chipVar = texto(variacao, 12, true, Color.WHITE);
+        chipVar.setBackground(rounded(Color.argb(60, 255, 255, 255), 999, 0, 0));
+        chipVar.setPadding(dp(10), dp(5), dp(10), dp(5));
+        linhaTopo.addView(chipVar);
+        heroi.addView(linhaTopo);
+        heroi.addView(texto(brl(lucro), 34, true, Color.WHITE));
+        heroi.addView(texto(periodo == 0 ? "hoje" : periodo == 1 ? "nos últimos 7 dias" : "este mês",
+                13, false, PRIMARY_CONTAINER));
+        heroi.addView(espaco(10));
 
-        content.addView(texto("Quantidade", 16, false, CINZA));
-        EditText qtd = campo("1", true);
-        qtd.setText("1");
-        content.addView(qtd);
+        double meta = prefs().getFloat("meta_mes", 3000f);
+        double lucroMes = db.receitasMes() - db.despesasMes();
+        double pctMeta = meta > 0 ? Math.max(0, Math.min(100, lucroMes / meta * 100)) : 0;
+        LinearLayout linhaMeta = linha();
+        linhaMeta.addView(texto("Meta do mês: " + brl(meta) + "  ✎", 13, true, Color.WHITE),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        linhaMeta.addView(texto(pct(pctMeta), 13, true, TERTIARY_CONTAINER));
+        heroi.addView(linhaMeta);
+        ProgressBar barra = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barra.setMax(100);
+        barra.setProgress((int) pctMeta);
+        barra.getProgressDrawable().setColorFilter(TERTIARY, android.graphics.PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams lpBarra = new LinearLayout.LayoutParams(-1, dp(10));
+        lpBarra.setMargins(0, dp(6), 0, dp(6));
+        barra.setLayoutParams(lpBarra);
+        heroi.addView(barra);
+        double falta = meta - lucroMes;
+        heroi.addView(texto(falta > 0
+                        ? "Faltam " + brl(falta) + " para bater sua meta com folga."
+                        : "Meta batida! O que vier agora é folga. 🎉",
+                13, false, PRIMARY_CONTAINER));
+        heroi.setOnClickListener(v -> dialogoMeta(meta));
+        content.addView(heroi);
 
-        List<Db.Cliente> clientes = db.clientes();
-        content.addView(texto("Cliente (opcional)", 16, false, CINZA));
-        Spinner spCliente = new Spinner(this);
-        String[] nomesCli = new String[clientes.size() + 1];
-        nomesCli[0] = "Sem cliente / venda avulsa";
-        for (int i = 0; i < clientes.size(); i++) nomesCli[i + 1] = clientes.get(i).nome;
-        spCliente.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, nomesCli));
-        content.addView(spCliente);
+        // grid 2×2
+        double margemMedia = margemMedia();
+        int emAberto = db.clientesEmAberto();
+        LinearLayout g1 = linha();
+        g1.addView(cardMetrica("Faturamento", brl(faturamento),
+                nVendas + (nVendas == 1 ? " venda" : " vendas"), null),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        View esp1 = espaco(0); esp1.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
+        g1.addView(esp1);
+        g1.addView(cardMetrica("Custos", brl(custos), "despesas pagas", null),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(g1);
+        LinearLayout g2 = linha();
+        String subReceber = emAberto > 0
+                ? emAberto + (emAberto == 1 ? " cliente em aberto" : " clientes em aberto")
+                : "nada em aberto";
+        g2.addView(cardMetrica("A receber ↗", brl(db.aReceber()), subReceber,
+                v -> mostrar("clientes")), new LinearLayout.LayoutParams(0, -2, 1));
+        View esp2 = espaco(0); esp2.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
+        g2.addView(esp2);
+        g2.addView(cardMetrica("Margem média", pct(margemMedia), "do seu catálogo", null),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(g2);
 
-        content.addView(botaoGrande("✅  Confirmar venda", v -> {
-            Db.Produto p = produtos.get(spProduto.getSelectedItemPosition());
-            int q = Math.max(1, (int) lerNumero(qtd));
-            int ci = spCliente.getSelectedItemPosition();
-            Db.Cliente cliente = ci == 0 ? null : clientes.get(ci - 1);
-            db.vender(p, q, cliente);
-            aviso("Venda de " + brl(p.preco * q) + " registrada! 🎉");
-            mostrar("inicio");
+        // insight de margem (sugestão gentil com dado real)
+        Db.Produto menor = null;
+        for (Db.Produto p : db.produtos())
+            if (p.preco > 0 && p.custo > 0 && (menor == null || p.margem() < menor.margem())) menor = p;
+        if (menor != null && menor.margem() < 45) {
+            double sugerido = menor.custo / (1 - 0.45);
+            final Db.Produto menorFinal = menor;
+            LinearLayout insight = cardGentil();
+            insight.addView(texto("✦  Oportunidade de margem", 15, true, ON_SECONDARY_CONTAINER));
+            insight.addView(texto("“" + menor.nome + "” está com margem de " + pct(menor.margem())
+                    + " (" + brl(menor.preco) + "). A " + brl(sugerido)
+                    + " você chega nos 45% ideais sem espantar o cliente.", 14, false, ON_SECONDARY_CONTAINER));
+            insight.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Simular novo preço ↗", SECONDARY, Color.WHITE, v -> {
+                precificarCusto = menorFinal.custo;
+                mostrar("precificar");
+            }));
+            insight.addView(lb);
+            content.addView(insight);
+        }
+
+        // o que mais dá retorno
+        content.addView(espaco(8));
+        content.addView(texto("O que mais dá retorno", 18, true, ON_SURFACE));
+        String[] filtros = {"todos", "produto", "servico"};
+        int sel = filtroRetorno.equals("produto") ? 1 : filtroRetorno.equals("servico") ? 2 : 0;
+        content.addView(segmented(new String[]{"Todos", "Produtos", "Serviços"}, sel,
+                i -> { filtroRetorno = filtros[i]; mostrar("relatorios"); }));
+
+        List<Db.Produto> itens = new ArrayList<>();
+        for (Db.Produto p : db.produtos())
+            if (filtroRetorno.equals("todos") || filtroRetorno.equals(p.tipo)) itens.add(p);
+        Collections.sort(itens, (a, b) -> Double.compare(retorno(b), retorno(a)));
+        if (itens.isEmpty())
+            content.addView(texto("Nada por aqui ainda. Lance sua primeira venda no botão +.", 14, false, ON_SURFACE_VARIANT));
+        int mostrados = 0;
+        for (Db.Produto p : itens) {
+            if (mostrados++ >= 5) break;
+            content.addView(linhaRetorno(p));
+        }
+
+        // acessos discretos (funções da v0.1 que não têm aba)
+        content.addView(espaco(10));
+        LinearLayout atalhos = linha();
+        atalhos.addView(chip("Meu dinheiro", false, v -> mostrar("dinheiro")));
+        atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
+        atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
+        content.addView(atalhos);
+
+        if (db.temExemplos()) {
+            content.addView(espaco(8));
+            content.addView(texto("Você está vendo dados de exemplo para conhecer o app.", 13, false, ON_SURFACE_VARIANT));
+            LinearLayout lb = linha();
+            lb.addView(pill("Apagar dados de exemplo", SURFACE, SECONDARY, v -> confirmarApagarExemplos()));
+            content.addView(lb);
+        }
+    }
+    private double retorno(Db.Produto p) {
+        int q = db.qtdVendida(p.id);
+        return (p.preco - p.custo) * Math.max(1, q);
+    }
+    private double margemMedia() {
+        double soma = 0; int n = 0;
+        for (Db.Produto p : db.produtos()) if (p.preco > 0) { soma += p.margem(); n++; }
+        return n == 0 ? 0 : soma / n;
+    }
+    private LinearLayout cardMetrica(String titulo, String valor, String sub, View.OnClickListener acao) {
+        LinearLayout c = card(SURFACE, 18);
+        c.addView(texto(titulo, 13, true, ON_SURFACE_VARIANT));
+        c.addView(texto(valor, 20, true, ON_SURFACE));
+        c.addView(texto(sub, 12, false, OUTLINE));
+        if (acao != null) c.setOnClickListener(acao);
+        return c;
+    }
+    private View linhaRetorno(Db.Produto p) {
+        LinearLayout c = card(SURFACE, 16);
+        LinearLayout l = linha();
+        TextView icone = texto(p.servico() ? "✦" : "▦", 18, true, p.servico() ? SECONDARY : PRIMARY);
+        icone.setGravity(Gravity.CENTER);
+        icone.setBackground(rounded(p.servico() ? TERTIARY_CONTAINER : MENTA_CLARA, 12, 0, 0));
+        icone.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        l.addView(icone);
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        textos.addView(texto(p.nome, 15, true, ON_SURFACE));
+        textos.addView(texto((p.servico() ? "Serviço" : "Produto") + " • Margem " + pct(p.margem()),
+                12, false, ON_SURFACE_VARIANT));
+        l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout valores = new LinearLayout(this);
+        valores.setOrientation(LinearLayout.VERTICAL);
+        valores.setGravity(Gravity.END);
+        int q = db.qtdVendida(p.id);
+        TextView v1 = texto(brl(retorno(p)), 15, true, PRIMARY); v1.setGravity(Gravity.END);
+        TextView v2 = texto(q > 0 ? q + " vendidos" : "lucro/venda", 12, false, OUTLINE);
+        v2.setGravity(Gravity.END);
+        valores.addView(v1); valores.addView(v2);
+        l.addView(valores);
+        c.addView(l);
+        return c;
+    }
+    private void dialogoMeta(double atual) {
+        EditText campoMeta = campo("Ex.: 3000", true);
+        campoMeta.setText(String.format(Locale.US, "%.0f", atual));
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(texto("Quanto você quer lucrar por mês?", 14, false, ON_SURFACE_VARIANT));
+        form.addView(campoMeta);
+        new AlertDialog.Builder(this)
+                .setTitle("Meta do mês")
+                .setView(form)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    double m = lerNumero(campoMeta);
+                    if (m > 0) prefs().edit().putFloat("meta_mes", (float) m).apply();
+                    mostrar("relatorios");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+    private void confirmarApagarExemplos() {
+        new AlertDialog.Builder(this)
+                .setTitle("Apagar exemplos?")
+                .setMessage("Produtos, clientes e lançamentos de exemplo serão apagados. O que você cadastrou fica.")
+                .setPositiveButton("Apagar", (d, w) -> {
+                    db.apagarExemplos();
+                    prefs().edit().putBoolean("exemplos_apagados", true).apply();
+                    aviso("Exemplos apagados. Bom começo!");
+                    mostrar("relatorios");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    // ---------- 2. Lançamento Rápido ----------
+    private void telaLancar() {
+        content.addView(cabecalhoFluxo("Novo lançamento", "Tudo em uma única tela", "relatorios", null));
+
+        String[] tipos = {"produto", "servico", "despesa"};
+        int sel = tipoLanc.equals("servico") ? 1 : tipoLanc.equals("despesa") ? 2 : 0;
+        content.addView(segmented(new String[]{"Produto", "Serviço", "Despesa"}, sel, i -> {
+            tipoLanc = tipos[i];
+            mostrar("lancar");
         }));
-        content.addView(texto("Ao confirmar, o estoque baixa sozinho e o valor entra no seu dinheiro do mês.", 14, false, CINZA));
+
+        boolean despesa = tipoLanc.equals("despesa");
+        content.addView(texto(despesa ? "Com o que você gastou?" : "Nome", 14, true, ON_SURFACE));
+        EditText nome = campo(despesa ? "Ex.: embalagens, transporte…" : "Ex.: Camiseta básica", false);
+        nome.setText(lancNome);
+        nome.addTextChangedListener(simples(s -> lancNome = s));
+        content.addView(nome);
+
+        content.addView(texto(despesa ? "Valor da despesa (R$)" : "Custo unitário (R$)", 14, true, ON_SURFACE));
+        EditText custo = campo("0,00", true);
+        custo.setText(lancCusto);
+        content.addView(custo);
+        if (!despesa)
+            content.addView(texto("Inclua matéria-prima, embalagem ou horas dedicadas",
+                    12, false, ON_SURFACE_VARIANT));
+
+        EditText preco = null;
+        if (!despesa) {
+            // card sugestão de preço (gentil), recalcula com o custo
+            LinearLayout sugestao = cardGentil();
+            sugestao.addView(texto("✦  Sugestão de preço", 15, true, ON_SECONDARY_CONTAINER));
+            TextView lucroUnit = texto("", 13, false, ON_SECONDARY_CONTAINER);
+            LinearLayout chipsMargem = linha();
+            sugestao.addView(espaco(6));
+            sugestao.addView(chipsMargem);
+            sugestao.addView(lucroUnit);
+            LinearLayout lb = linha();
+            TextView btnAplicar = pill("Aplicar", SECONDARY, Color.WHITE, null);
+            lb.addView(btnAplicar);
+            sugestao.addView(lb);
+            content.addView(sugestao);
+
+            content.addView(texto("Preço de venda (R$)", 14, true, ON_SURFACE));
+            preco = campo("0,00", true);
+            preco.setText(lancPreco);
+            preco.addTextChangedListener(simples(s -> lancPreco = s));
+            content.addView(preco);
+            final EditText precoFinal = preco;
+
+            Runnable atualizarSugestao = () -> {
+                double c = parseNum(custo.getText().toString());
+                chipsMargem.removeAllViews();
+                for (int m : new int[]{35, 45, 60}) {
+                    double p = c > 0 ? c / (1 - m / 100.0) : 0;
+                    String rotulo = (m == 45 ? "Ideal " : "") + m + "% • " + brl(p);
+                    chipsMargem.addView(chip(rotulo, margemSel == m, v -> {
+                        margemSel = m;
+                        mostrar("lancar");
+                    }));
+                }
+                double pSel = c > 0 ? c / (1 - margemSel / 100.0) : 0;
+                lucroUnit.setText(c > 0
+                        ? "Lucro unitário: " + brl(pSel - c) + " por venda"
+                        : "Informe o custo e a gente sugere o preço.");
+                btnAplicar.setText("Aplicar " + brl(pSel));
+                btnAplicar.setOnClickListener(v -> {
+                    if (pSel <= 0) { aviso("Informe o custo primeiro"); return; }
+                    precoFinal.setText(String.format(new Locale("pt", "BR"), "%.2f", pSel));
+                });
+            };
+            custo.addTextChangedListener(simples(s -> { lancCusto = s; atualizarSugestao.run(); }));
+            atualizarSugestao.run();
+        } else {
+            custo.addTextChangedListener(simples(s -> lancCusto = s));
+        }
+
+        if (!despesa) {
+            content.addView(texto("Quantidade", 14, true, ON_SURFACE));
+            LinearLayout stepper = linha();
+            TextView menos = pill("−", SURFACE, PRIMARY, v -> {
+                if (qtdLanc > 1) { qtdLanc--; mostrar("lancar"); }
+            });
+            TextView qtdTxt = texto(String.valueOf(qtdLanc), 18, true, ON_SURFACE);
+            qtdTxt.setGravity(Gravity.CENTER);
+            qtdTxt.setPadding(dp(20), 0, dp(20), 0);
+            TextView mais = pill("+", SURFACE, PRIMARY, v -> { qtdLanc++; mostrar("lancar"); });
+            stepper.addView(menos); stepper.addView(qtdTxt); stepper.addView(mais);
+            content.addView(stepper);
+        }
+
+        content.addView(espaco(8));
+        content.addView(texto("Forma de pagamento", 14, true, ON_SURFACE));
+        LinearLayout pagamentos = linha();
+        for (String forma : new String[]{"Pix", "Cartão (4,5%)", "Dinheiro"}) {
+            String chave = forma.startsWith("Cartão") ? "Cartão" : forma;
+            pagamentos.addView(chip(forma, pagamentoSel.equals(chave), v -> {
+                pagamentoSel = chave;
+                mostrar("lancar");
+            }));
+        }
+        content.addView(pagamentos);
+        if (pagamentoSel.equals("Cartão") && !despesa)
+            content.addView(texto("A taxa de 4,5% já sai do valor que entra no seu lucro.",
+                    12, false, ON_SURFACE_VARIANT));
+
+        final EditText precoRef = preco;
+        content.addView(cta("Salvar lançamento", v -> salvarLancamento(nome, custo, precoRef)));
+    }
+    private TextWatcher simples(java.util.function.Consumer<String> aoMudar) {
+        return new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { aoMudar.accept(s.toString()); }
+            public void afterTextChanged(Editable s) { }
+        };
+    }
+    private void salvarLancamento(EditText nome, EditText custo, EditText preco) {
+        String n = nome.getText().toString().trim();
+        if (n.isEmpty()) { aviso("Dê um nome ao lançamento"); return; }
+        double c = lerNumero(custo);
+        if (tipoLanc.equals("despesa")) {
+            if (c <= 0) { aviso("Informe o valor da despesa"); return; }
+            db.addLanc("despesa", "Despesa", n + " • " + pagamentoSel, c, true);
+            aviso("Despesa lançada!");
+        } else {
+            double p = preco == null ? 0 : lerNumero(preco);
+            if (p <= 0) { aviso("Informe o preço de venda (ou aplique a sugestão)"); return; }
+            Db.Produto item = db.produtoPorNome(n);
+            if (item == null) {
+                long id = db.addProduto(n, c, p, 0, tipoLanc);
+                item = db.produtoPorNome(n);
+                if (item == null) { aviso("Não consegui salvar. Tente de novo."); return; }
+                item.id = id;
+            } else {
+                db.atualizarProduto(item.id, c, p);
+                item.custo = c; item.preco = p;
+            }
+            double taxa = pagamentoSel.equals("Cartão") ? 4.5 : 0;
+            double recebido = db.vender(item, qtdLanc, null, true, pagamentoSel, taxa);
+            aviso("Venda de " + brl(recebido) + " registrada! 🎉");
+        }
+        lancNome = ""; lancCusto = ""; lancPreco = ""; qtdLanc = 1;
+        mostrar("relatorios");
     }
 
-    // ---------- Clientes ----------
+    // ---------- 3. Gestão de Clientes ----------
+    private static class ContaCliente {
+        Db.Cliente cliente; double aberto; String vencimento; String item;
+    }
+    private List<ContaCliente> contasClientes() {
+        Map<Long, ContaCliente> mapa = new HashMap<>();
+        for (Db.Cliente cl : db.clientes()) {
+            ContaCliente cc = new ContaCliente();
+            cc.cliente = cl;
+            mapa.put(cl.id, cc);
+        }
+        for (Db.Lancamento l : db.lancamentos()) {
+            if (!"receita".equals(l.tipo) || l.pago || l.clienteId <= 0) continue;
+            ContaCliente cc = mapa.get(l.clienteId);
+            if (cc == null) continue;
+            cc.aberto += l.valor;
+            if (cc.item == null) cc.item = l.descricao;
+            String venc = l.vencimento != null ? l.vencimento : l.data;
+            if (cc.vencimento == null || venc.compareTo(cc.vencimento) < 0) cc.vencimento = venc;
+        }
+        List<ContaCliente> out = new ArrayList<>(mapa.values());
+        Collections.sort(out, (a, b) -> Double.compare(b.aberto, a.aberto));
+        return out;
+    }
     private void telaClientes() {
-        content.addView(texto("Clientes", 22, true, Color.BLACK));
-        content.addView(botaoGrande("+  Novo cliente", v -> dialogoCliente()));
-        List<Db.Cliente> lista = db.clientes();
-        if (lista.isEmpty()) content.addView(texto("Nenhum cliente ainda.", 16, false, CINZA));
-        for (Db.Cliente c : lista) {
-            LinearLayout card = cartao(Color.rgb(245, 245, 245));
-            card.addView(texto(c.nome, 18, true, Color.BLACK));
-            if (c.telefone != null && !c.telefone.isEmpty())
-                card.addView(texto("📱 " + c.telefone, 15, false, CINZA));
-            if (c.documento != null && !c.documento.isEmpty())
-                card.addView(texto("Documento: " + c.documento, 15, false, CINZA));
-            content.addView(card);
+        content.addView(cabecalhoFluxo("Gestão de clientes", "Contas e valores em um só lugar",
+                "relatorios", pill("+ Novo", PRIMARY, Color.WHITE, v -> dialogoCliente())));
+
+        List<ContaCliente> contas = contasClientes();
+        int emAberto = 0;
+        for (ContaCliente cc : contas) if (cc.aberto > 0) emAberto++;
+        LinearLayout g = linha();
+        g.addView(cardMetrica("A receber", brl(db.aReceber()),
+                emAberto + (emAberto == 1 ? " em aberto" : " em aberto"), null),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        View esp = espaco(0); esp.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
+        g.addView(esp);
+        int recorrentes = db.clientesRecorrentes();
+        g.addView(cardMetrica("Clientes ativos", String.valueOf(contas.size()),
+                recorrentes + (recorrentes == 1 ? " recorrente" : " recorrentes"), null),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(g);
+
+        EditText busca = campo("Buscar cliente por nome ou item…", false);
+        busca.setText(buscaClientes);
+        busca.setSelection(buscaClientes.length());
+        content.addView(busca);
+
+        LinearLayout chips = linha();
+        chips.addView(chip("Todos", filtroClientes.equals("todos"),
+                v -> { filtroClientes = "todos"; mostrar("clientes"); }));
+        chips.addView(chip("Em aberto (" + emAberto + ")", filtroClientes.equals("aberto"),
+                v -> { filtroClientes = "aberto"; mostrar("clientes"); }));
+        chips.addView(chip("Em dia", filtroClientes.equals("emdia"),
+                v -> { filtroClientes = "emdia"; mostrar("clientes"); }));
+        content.addView(chips);
+
+        LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        content.addView(lista);
+        Runnable preencher = () -> preencherClientes(lista, contas);
+        busca.addTextChangedListener(simples(s -> { buscaClientes = s; preencher.run(); }));
+        preencher.run();
+    }
+    private void preencherClientes(LinearLayout lista, List<ContaCliente> contas) {
+        lista.removeAllViews();
+        String hoje = Db.hoje();
+
+        // lembrete gentil: vencimento hoje ou atrasado
+        ContaCliente urgente = null;
+        for (ContaCliente cc : contas)
+            if (cc.aberto > 0 && cc.vencimento != null && cc.vencimento.compareTo(hoje) <= 0) { urgente = cc; break; }
+        if (urgente != null) {
+            final ContaCliente u = urgente;
+            LinearLayout lembrete = cardGentil();
+            lembrete.addView(texto("✦  Lembrete gentil disponível", 15, true, ON_SECONDARY_CONTAINER));
+            lembrete.addView(texto(u.cliente.nome + " tem " + brl(u.aberto)
+                    + (u.vencimento.equals(hoje) ? " vencendo hoje." : " em aberto há "
+                    + Db.diasEntre(u.vencimento, hoje) + " dia(s).")
+                    + " Uma mensagem carinhosa resolve na maioria das vezes.", 14, false, ON_SECONDARY_CONTAINER));
+            lembrete.addView(espaco(8));
+            LinearLayout lb = linha();
+            lb.addView(pill("Copiar lembrete", SECONDARY, Color.WHITE, v -> copiarLembrete(u)));
+            lembrete.addView(lb);
+            lista.addView(lembrete);
+        }
+
+        String termo = buscaClientes.trim().toLowerCase(Locale.ROOT);
+        int mostrados = 0;
+        for (ContaCliente cc : contas) {
+            boolean aberto = cc.aberto > 0;
+            if (filtroClientes.equals("aberto") && !aberto) continue;
+            if (filtroClientes.equals("emdia") && aberto) continue;
+            if (!termo.isEmpty()) {
+                String alvo = (cc.cliente.nome + " " + (cc.item == null ? "" : cc.item)).toLowerCase(Locale.ROOT);
+                if (!alvo.contains(termo)) continue;
+            }
+            mostrados++;
+            lista.addView(cardCliente(cc));
+        }
+
+        double semCliente = db.aReceberSemCliente();
+        if (semCliente > 0 && !filtroClientes.equals("emdia")) {
+            LinearLayout c = card(SURFACE, 18);
+            c.addView(texto("Vendas em aberto sem cliente", 15, true, ON_SURFACE));
+            c.addView(texto(brl(semCliente) + " aguardando recebimento", 14, false, SECONDARY));
+            c.addView(espaco(6));
+            LinearLayout lb = linha();
+            lb.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
+                db.darBaixaSemCliente();
+                aviso("Recebido! ✓");
+                mostrar("clientes");
+            }));
+            c.addView(lb);
+            lista.addView(c);
+        }
+        if (mostrados == 0 && semCliente <= 0)
+            lista.addView(texto("Nenhum cliente aqui. Toque em + Novo para cadastrar.",
+                    14, false, ON_SURFACE_VARIANT));
+    }
+    private View cardCliente(ContaCliente cc) {
+        LinearLayout c = card(SURFACE, 18);
+        LinearLayout l = linha();
+        TextView avatar = texto(iniciais(cc.cliente.nome), 15, true, PRIMARY);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(rounded(MENTA_CLARA, 999, 0, 0));
+        avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        l.addView(avatar);
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        textos.addView(texto(cc.cliente.nome, 16, true, ON_SURFACE));
+        String detalhe = cc.item != null ? cc.item
+                : (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty() ? cc.cliente.telefone : "Sem pendências");
+        textos.addView(texto(detalhe, 12, false, ON_SURFACE_VARIANT));
+        l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
+        if (cc.aberto > 0) {
+            TextView valor = texto(brl(cc.aberto), 16, true, ON_SURFACE);
+            valor.setGravity(Gravity.END);
+            l.addView(valor);
+        }
+        c.addView(l);
+        c.addView(espaco(8));
+
+        LinearLayout rodape = linha();
+        if (cc.aberto > 0) {
+            String hoje = Db.hoje();
+            String status;
+            if (cc.vencimento != null && cc.vencimento.equals(hoje)) status = "Vence hoje";
+            else if (cc.vencimento != null && cc.vencimento.compareTo(hoje) < 0)
+                status = "Em aberto • " + Db.diasEntre(cc.vencimento, hoje) + "d";
+            else status = "Em aberto";
+            rodape.addView(texto(status, 13, true, SECONDARY), new LinearLayout.LayoutParams(0, -2, 1));
+        } else {
+            TextView emDia = texto("Em dia", 12, true, PRIMARY);
+            emDia.setBackground(rounded(MENTA_CLARA, 999, 0, 0));
+            emDia.setPadding(dp(10), dp(5), dp(10), dp(5));
+            LinearLayout wrap = linha();
+            wrap.addView(emDia);
+            rodape.addView(wrap, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        if (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty()) {
+            rodape.addView(pill("WhatsApp", SURFACE, PRIMARY, v -> abrirWhatsApp(cc.cliente.telefone)));
+            View esp = espaco(0); esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+            rodape.addView(esp);
+        }
+        if (cc.aberto > 0) {
+            rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
+                db.darBaixaCliente(cc.cliente.id);
+                aviso("Recebido de " + cc.cliente.nome + "! ✓");
+                mostrar("clientes");
+            }));
+        }
+        c.addView(rodape);
+        return c;
+    }
+    private String iniciais(String nome) {
+        if (nome == null || nome.trim().isEmpty()) return "?";
+        String[] partes = nome.trim().split("\\s+");
+        String ini = partes[0].substring(0, 1);
+        if (partes.length > 1) ini += partes[partes.length - 1].substring(0, 1);
+        return ini.toUpperCase(Locale.ROOT);
+    }
+    private void copiarLembrete(ContaCliente cc) {
+        String primeiro = cc.cliente.nome.split("\\s+")[0];
+        String msg = "Oi, " + primeiro + "! Tudo bem? 😊 Passando só pra lembrar do valor de "
+                + brl(cc.aberto) + " que ficou em aberto aqui comigo. "
+                + "Quando puder acertar, me avisa — aceito Pix. Obrigado(a) pela preferência!";
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("lembrete", msg));
+        aviso("Lembrete copiado! É só colar no WhatsApp.");
+    }
+    private void abrirWhatsApp(String telefone) {
+        String digitos = telefone.replaceAll("\\D", "");
+        if (!digitos.startsWith("55")) digitos = "55" + digitos;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digitos)));
+        } catch (Exception e) {
+            aviso("Não consegui abrir o WhatsApp.");
         }
     }
-
     private void dialogoCliente() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -309,47 +963,223 @@ public class MainActivity extends Activity {
                     db.addCliente(nome.getText().toString().trim(),
                             tel.getText().toString().trim(), doc.getText().toString().trim());
                     aviso("Cliente salvo!");
-                    mostrar(telaAtual);
+                    mostrar("clientes");
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
     }
 
-    // ---------- Dinheiro / Financeiro ----------
+    // ---------- 4. Catálogo ----------
+    private void telaCatalogo() {
+        content.addView(topoPrincipal());
+        List<Db.Produto> todos = db.produtos();
+        content.addView(texto("Catálogo", 22, true, ON_SURFACE));
+        content.addView(texto(todos.size() + (todos.size() == 1 ? " item ativo" : " itens ativos")
+                + " • Margem média " + pct(margemMedia()), 13, false, ON_SURFACE_VARIANT));
+
+        EditText busca = campo("Buscar no catálogo…", false);
+        busca.setText(buscaCatalogo);
+        busca.setSelection(buscaCatalogo.length());
+        content.addView(busca);
+
+        String[] filtros = {"todos", "produto", "servico"};
+        int sel = filtroCatalogo.equals("produto") ? 1 : filtroCatalogo.equals("servico") ? 2 : 0;
+        content.addView(segmented(new String[]{"Todos", "Produtos", "Serviços"}, sel,
+                i -> { filtroCatalogo = filtros[i]; mostrar("catalogo"); }));
+
+        // alerta gentil de estoque baixo (≤5)
+        List<Db.Produto> baixos = new ArrayList<>();
+        for (Db.Produto p : todos) if (!p.servico() && p.estoque <= 5) baixos.add(p);
+        if (!baixos.isEmpty()) {
+            LinearLayout alerta = cardGentil();
+            alerta.addView(texto("✦  Estoque baixo em " + baixos.size()
+                    + (baixos.size() == 1 ? " produto" : " produtos"), 15, true, ON_SECONDARY_CONTAINER));
+            StringBuilder detalhe = new StringBuilder();
+            for (Db.Produto p : baixos) {
+                if (detalhe.length() > 0) detalhe.append(" • ");
+                detalhe.append(p.nome).append(": ").append(p.estoque).append(" un.");
+            }
+            alerta.addView(texto(detalhe + ". Vale repor antes de faltar.", 13, false, ON_SECONDARY_CONTAINER));
+            content.addView(alerta);
+        }
+
+        LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        content.addView(lista);
+        Runnable preencher = () -> preencherCatalogo(lista, todos);
+        busca.addTextChangedListener(simples(s -> { buscaCatalogo = s; preencher.run(); }));
+        preencher.run();
+
+        content.addView(espaco(8));
+        LinearLayout lb = linha();
+        lb.addView(pill("+ Novo item", SURFACE, PRIMARY, v -> dialogoProduto()));
+        content.addView(lb);
+    }
+    private void preencherCatalogo(LinearLayout lista, List<Db.Produto> todos) {
+        lista.removeAllViews();
+        String termo = buscaCatalogo.trim().toLowerCase(Locale.ROOT);
+        int mostrados = 0;
+        for (Db.Produto p : todos) {
+            if (!filtroCatalogo.equals("todos") && !filtroCatalogo.equals(p.tipo)) continue;
+            if (!termo.isEmpty() && !p.nome.toLowerCase(Locale.ROOT).contains(termo)) continue;
+            mostrados++;
+            lista.addView(cardCatalogo(p));
+        }
+        if (mostrados == 0)
+            lista.addView(texto("Nada encontrado. Cadastre pelo + Novo item ou pelo Lançar.",
+                    14, false, ON_SURFACE_VARIANT));
+    }
+    private View cardCatalogo(Db.Produto p) {
+        LinearLayout c = card(SURFACE, 18);
+        LinearLayout l = linha();
+        TextView icone = texto(p.servico() ? "✦" : "▦", 18, true, p.servico() ? SECONDARY : PRIMARY);
+        icone.setGravity(Gravity.CENTER);
+        icone.setBackground(rounded(p.servico() ? TERTIARY_CONTAINER : MENTA_CLARA, 12, 0, 0));
+        icone.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        l.addView(icone);
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        textos.addView(texto(p.nome, 16, true, ON_SURFACE));
+        textos.addView(texto("Custo " + brl(p.custo) + " • " + (p.servico() ? "Serviço" : "Produto")
+                + (p.servico() ? "" : " • Estoque " + p.estoque), 12, false, ON_SURFACE_VARIANT));
+        l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView preco = texto(brl(p.preco), 17, true, PRIMARY);
+        preco.setGravity(Gravity.END);
+        l.addView(preco);
+        c.addView(l);
+        c.addView(espaco(8));
+        LinearLayout rodape = linha();
+        TextView margem = texto(pct(p.margem()) + " margem", 12, true, PRIMARY);
+        margem.setBackground(rounded(MENTA_CLARA, 999, 0, 0));
+        margem.setPadding(dp(10), dp(5), dp(10), dp(5));
+        rodape.addView(margem);
+        TextView lucro = texto("  Lucro unitário: " + brl(p.preco - p.custo), 13, false, ON_SURFACE_VARIANT);
+        rodape.addView(lucro, new LinearLayout.LayoutParams(0, -2, 1));
+        rodape.addView(pill("Vender", SURFACE, PRIMARY, v -> dialogoVender(p)));
+        c.addView(rodape);
+        return c;
+    }
+    private void dialogoVender(Db.Produto p) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(texto(p.nome + " — " + brl(p.preco)
+                + (p.servico() ? "" : " (estoque " + p.estoque + ")"), 15, true, ON_SURFACE));
+        form.addView(texto("Quantidade", 13, true, ON_SURFACE_VARIANT));
+        EditText qtd = campo("1", true);
+        qtd.setText("1");
+        form.addView(qtd);
+        List<Db.Cliente> clientes = db.clientes();
+        form.addView(texto("Cliente (opcional)", 13, true, ON_SURFACE_VARIANT));
+        Spinner spCliente = new Spinner(this);
+        String[] nomesCli = new String[clientes.size() + 1];
+        nomesCli[0] = "Sem cliente / venda avulsa";
+        for (int i = 0; i < clientes.size(); i++) nomesCli[i + 1] = clientes.get(i).nome;
+        spCliente.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, nomesCli));
+        form.addView(spCliente);
+        form.addView(texto("Pagamento", 13, true, ON_SURFACE_VARIANT));
+        Spinner spForma = new Spinner(this);
+        String[] formas = {"Pix", "Cartão (taxa 4,5%)", "Dinheiro", "Fiado (receber depois)"};
+        spForma.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, formas));
+        form.addView(spForma);
+        new AlertDialog.Builder(this)
+                .setTitle("Vender")
+                .setView(form)
+                .setPositiveButton("Confirmar venda", (d, w) -> {
+                    int q = Math.max(1, (int) lerNumero(qtd));
+                    int ci = spCliente.getSelectedItemPosition();
+                    Db.Cliente cliente = ci == 0 ? null : clientes.get(ci - 1);
+                    int fi = spForma.getSelectedItemPosition();
+                    boolean pago = fi != 3;
+                    String forma = fi == 1 ? "Cartão" : formas[fi];
+                    double taxa = fi == 1 ? 4.5 : 0;
+                    double valor = db.vender(p, q, cliente, pago, forma, taxa);
+                    aviso(pago ? "Venda de " + brl(valor) + " registrada! 🎉"
+                            : "Fiado de " + brl(valor) + " anotado. Vence em 7 dias.");
+                    mostrar("catalogo");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+    private void dialogoProduto() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        Spinner spTipo = new Spinner(this);
+        spTipo.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Produto", "Serviço"}));
+        EditText nome = campo("Nome do item", false);
+        EditText custo = campo("Quanto custou pra você (R$)", true);
+        EditText preco = campo("Preço de venda (R$)", true);
+        EditText estoque = campo("Quantidade em estoque (produto)", true);
+        form.addView(spTipo); form.addView(nome); form.addView(custo);
+        form.addView(preco); form.addView(estoque);
+        new AlertDialog.Builder(this)
+                .setTitle("Novo item")
+                .setView(form)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    if (nome.getText().toString().trim().isEmpty()) { aviso("Dê um nome ao item"); return; }
+                    boolean servico = spTipo.getSelectedItemPosition() == 1;
+                    db.addProduto(nome.getText().toString().trim(), lerNumero(custo), lerNumero(preco),
+                            servico ? 0 : (int) lerNumero(estoque), servico ? "servico" : "produto");
+                    aviso("Item salvo!");
+                    mostrar("catalogo");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    // ---------- Meu dinheiro (lançamentos) ----------
     private void telaDinheiro() {
-        content.addView(texto("Meu dinheiro", 22, true, Color.BLACK));
-        LinearLayout card = cartao(VERDE_CLARO);
-        card.addView(texto("Este mês: entrou " + brl(db.receitasMes()) + ", saiu " + brl(db.despesasMes()), 16, false, Color.BLACK));
-        card.addView(texto("Sobrou pra mim: " + brl(db.receitasMes() - db.despesasMes()), 20, true, VERDE));
+        content.addView(cabecalhoFluxo("Meu dinheiro", "Entradas, saídas e pendências", "relatorios", null));
+        LinearLayout card = card(MENTA_CLARA, 18);
+        card.addView(texto("Este mês: entrou " + brl(db.receitasMes()) + ", saiu " + brl(db.despesasMes()),
+                15, false, ON_PRIMARY_CONTAINER));
+        card.addView(texto("Sobrou pra mim: " + brl(db.receitasMes() - db.despesasMes()),
+                22, true, PRIMARY));
+        card.addView(texto("A receber " + brl(db.aReceber()) + "  •  A pagar " + brl(db.aPagar()),
+                13, false, ON_PRIMARY_CONTAINER));
         content.addView(card);
-        content.addView(botaoGrande("💸  Lançar gasto", v -> dialogoGasto()));
-        content.addView(botaoGrande("🏷️  Quanto cobrar? (precificação)", v -> mostrar("precificar")));
-        content.addView(botaoGrande("🎯  Radar do limite MEI", v -> mostrar("mei")));
-        content.addView(texto("Lançamentos recentes", 18, true, Color.BLACK));
+
+        LinearLayout atalhos = linha();
+        atalhos.addView(chip("Lançar gasto", false, v -> dialogoGasto()));
+        atalhos.addView(chip("Quanto cobrar?", false, v -> { precificarCusto = 0; mostrar("precificar"); }));
+        atalhos.addView(chip("Radar MEI", false, v -> mostrar("mei")));
+        content.addView(atalhos);
+        content.addView(espaco(8));
+        content.addView(texto("Lançamentos recentes", 17, true, ON_SURFACE));
+
         List<Db.Lancamento> lista = db.lancamentos();
-        if (lista.isEmpty()) content.addView(texto("Nada lançado ainda.", 16, false, CINZA));
+        if (lista.isEmpty()) content.addView(texto("Nada lançado ainda.", 15, false, ON_SURFACE_VARIANT));
         for (Db.Lancamento l : lista) {
             boolean receita = "receita".equals(l.tipo);
-            LinearLayout c = cartao(l.pago ? Color.rgb(245, 245, 245) : AMARELO_BG);
-            c.addView(texto((receita ? "⬆️ " : "⬇️ ") + l.descricao, 16, true, Color.BLACK));
+            LinearLayout c = card(l.pago ? SURFACE : SECONDARY_CONTAINER, 16);
+            LinearLayout linhaTopo = linha();
+            linhaTopo.addView(texto(l.descricao, 15, true, ON_SURFACE),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            linhaTopo.addView(texto((receita ? "+ " : "− ") + brl(l.valor), 16, true,
+                    receita ? PRIMARY : SECONDARY));
+            c.addView(linhaTopo);
             c.addView(texto(l.categoria + " • " + formatarData(l.data)
-                    + (l.pago ? "" : receita ? " • ⏳ a receber" : " • ⏳ a pagar"), 14, false, CINZA));
-            c.addView(texto((receita ? "+ " : "− ") + brl(l.valor), 18, true, receita ? VERDE : VERMELHO));
+                    + (l.pago ? "" : receita ? " • a receber" : " • a pagar"), 12, false, ON_SURFACE_VARIANT));
             if (!l.pago) {
-                Button btn = new Button(this);
-                btn.setText(receita ? "Já recebi ✓" : "Já paguei ✓");
-                btn.setOnClickListener(v -> { db.marcarPago(l.id); aviso("Marcado!"); mostrar("dinheiro"); });
-                c.addView(btn);
+                c.addView(espaco(6));
+                LinearLayout lb = linha();
+                lb.addView(pill(receita ? "Já recebi ✓" : "Já paguei ✓", SURFACE, PRIMARY, v -> {
+                    db.marcarPago(l.id);
+                    aviso("Marcado!");
+                    mostrar("dinheiro");
+                }));
+                c.addView(lb);
             }
             content.addView(c);
         }
     }
-
     private String formatarData(String iso) {
         if (iso == null || iso.length() < 10) return "";
         return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
     }
-
     private void dialogoGasto() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -373,64 +1203,83 @@ public class MainActivity extends Activity {
                     db.addLanc("despesa", cats[spCat.getSelectedItemPosition()],
                             dsc.isEmpty() ? "Gasto" : dsc, v, pago.isChecked());
                     aviso("Gasto lançado!");
-                    mostrar(telaAtual.equals("inicio") ? "inicio" : "dinheiro");
+                    mostrar("dinheiro");
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
     }
 
-    // ---------- Precificação ----------
+    // ---------- Quanto cobrar? ----------
     private void telaPrecificar() {
-        content.addView(texto("Quanto cobrar?", 22, true, Color.BLACK));
-        content.addView(texto("Informe o custo e quanto você quer lucrar. A gente calcula o preço já descontando a taxa do cartão ou do marketplace.", 15, false, CINZA));
-        content.addView(texto("Custo do produto (R$)", 16, false, CINZA));
+        content.addView(cabecalhoFluxo("Quanto cobrar?", "Preço certo, sem achismo", "relatorios", null));
+        content.addView(texto("Informe o custo e quanto você quer lucrar. A gente calcula o preço já descontando a taxa do cartão ou do marketplace.",
+                14, false, ON_SURFACE_VARIANT));
+        content.addView(espaco(6));
+        content.addView(texto("Custo do produto (R$)", 14, true, ON_SURFACE));
         EditText custo = campo("Ex.: 20,00", true);
+        if (precificarCusto > 0)
+            custo.setText(String.format(new Locale("pt", "BR"), "%.2f", precificarCusto));
         content.addView(custo);
-        content.addView(texto("Taxa do cartão/marketplace (%)", 16, false, CINZA));
+        content.addView(texto("Taxa do cartão/marketplace (%)", 14, true, ON_SURFACE));
         EditText taxa = campo("Ex.: 14 (Mercado Livre) ou 5 (cartão)", true);
         content.addView(taxa);
-        content.addView(texto("Lucro que você quer (%)", 16, false, CINZA));
-        EditText margem = campo("Ex.: 30", true);
+        content.addView(texto("Lucro que você quer (%)", 14, true, ON_SURFACE));
+        EditText margem = campo("Ex.: 45", true);
+        if (precificarCusto > 0) margem.setText("45");
         content.addView(margem);
-        TextView resultado = texto("", 18, true, VERDE);
-        content.addView(botaoGrande("Calcular preço", v -> {
+
+        LinearLayout resultadoCard = cardGentil();
+        TextView resultado = texto("Preencha e toque em calcular — a sugestão aparece aqui.",
+                15, false, ON_SECONDARY_CONTAINER);
+        resultadoCard.addView(texto("✦  Sugestão", 15, true, ON_SECONDARY_CONTAINER));
+        resultadoCard.addView(resultado);
+        content.addView(cta("Calcular preço", v -> {
             double c = lerNumero(custo), t = lerNumero(taxa) / 100.0, m = lerNumero(margem) / 100.0;
             if (c <= 0) { aviso("Informe o custo"); return; }
-            if (t + m >= 1) { resultado.setText("Taxa + lucro passaram de 100%. Diminua um dos dois."); return; }
+            if (t + m >= 1) {
+                resultado.setText("Taxa + lucro passaram de 100%. Diminua um dos dois.");
+                return;
+            }
             double preco = c / (1 - t - m);
-            double lucro = preco * m;
             resultado.setText("Preço sugerido: " + brl(preco)
-                    + "\nVocê lucra " + brl(lucro) + " em cada venda."
+                    + "\nVocê lucra " + brl(preco * m) + " em cada venda."
                     + "\n(A taxa fica com " + brl(preco * t) + " e o custo é " + brl(c) + ".)");
         }));
-        content.addView(resultado);
-        content.addView(botaoGrande("← Voltar", v -> mostrar("dinheiro")));
+        content.addView(resultadoCard);
     }
 
     // ---------- Radar MEI ----------
     private void telaMei() {
         double limite = 81000.0;
         double faturou = db.faturamentoAno();
-        double pct = Math.min(100, faturou / limite * 100);
-        content.addView(texto("Radar do limite MEI", 22, true, Color.BLACK));
+        double pctUsado = Math.min(100, faturou / limite * 100);
+        content.addView(cabecalhoFluxo("Radar do limite MEI", "Sem surpresa no fim do ano", "relatorios", null));
         content.addView(texto("O MEI pode faturar até " + brl(limite) + " por ano. "
-                + "Aqui você acompanha quanto já faturou neste ano para não ser pego de surpresa.", 15, false, CINZA));
-        LinearLayout card = cartao(pct >= 90 ? Color.rgb(255, 235, 238) : VERDE_CLARO);
-        card.addView(texto("Você já faturou em " + Db.anoAtual(), 15, false, CINZA));
-        card.addView(texto(brl(faturou), 30, true, pct >= 90 ? VERMELHO : VERDE));
+                + "Aqui você acompanha quanto já faturou neste ano para não ser pego de surpresa.",
+                14, false, ON_SURFACE_VARIANT));
+        LinearLayout card = card(pctUsado >= 90 ? SECONDARY_CONTAINER : MENTA_CLARA, 18);
+        card.addView(texto("Você já faturou em " + Db.anoAtual(), 14, false, ON_SURFACE_VARIANT));
+        card.addView(texto(brl(faturou), 30, true, pctUsado >= 90 ? SECONDARY : PRIMARY));
         ProgressBar barra = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         barra.setMax(100);
-        barra.setProgress((int) pct);
+        barra.setProgress((int) pctUsado);
+        barra.getProgressDrawable().setColorFilter(pctUsado >= 90 ? TERTIARY : PRIMARY,
+                android.graphics.PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams lpBarra = new LinearLayout.LayoutParams(-1, dp(10));
+        lpBarra.setMargins(0, dp(6), 0, dp(6));
+        barra.setLayoutParams(lpBarra);
         card.addView(barra);
-        card.addView(texto(String.format(Locale.US, "%.1f%%", pct) + " do limite • ainda pode faturar "
-                + brl(Math.max(0, limite - faturou)), 15, false, Color.BLACK));
+        card.addView(texto(String.format(new Locale("pt", "BR"), "%.1f%%", pctUsado)
+                + " do limite • ainda pode faturar " + brl(Math.max(0, limite - faturou)),
+                14, false, ON_SURFACE));
         content.addView(card);
         String alerta;
-        if (pct >= 100) alerta = "🚨 Você passou do limite do MEI. Procure um contador para regularizar — pode ser hora de virar ME (isso é crescimento, parabéns!).";
-        else if (pct >= 90) alerta = "⚠️ Atenção: você está pertinho do limite. Planeje os próximos meses e considere falar com um contador.";
-        else if (pct >= 70) alerta = "👀 Você já usou boa parte do limite. Fique de olho no ritmo das vendas até dezembro.";
-        else alerta = "✅ Tranquilo por enquanto. Continue vendendo e acompanhe aqui de vez em quando.";
-        content.addView(texto(alerta, 16, false, Color.BLACK));
-        content.addView(botaoGrande("← Voltar", v -> mostrar("dinheiro")));
+        if (pctUsado >= 100) alerta = "Você passou do limite do MEI. Procure um contador para regularizar — pode ser hora de virar ME (isso é crescimento, parabéns!).";
+        else if (pctUsado >= 90) alerta = "Atenção: você está pertinho do limite. Planeje os próximos meses e considere falar com um contador.";
+        else if (pctUsado >= 70) alerta = "Você já usou boa parte do limite. Fique de olho no ritmo das vendas até dezembro.";
+        else alerta = "Tranquilo por enquanto. Continue vendendo e acompanhe aqui de vez em quando.";
+        LinearLayout gentil = cardGentil();
+        gentil.addView(texto("✦  " + alerta, 15, false, ON_SECONDARY_CONTAINER));
+        content.addView(gentil);
     }
 }

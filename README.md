@@ -30,7 +30,22 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Preço justo:** essencial gratuito, sem limite de pedidos punindo
   quem cresce.
 
-## Funcionalidades (v0.1)
+## Funcionalidades (v0.2 — design "Warm Clarity")
+
+- **Relatórios:** "Seu lucro livre" com meta do mês, períodos Hoje/7 dias/Este mês,
+  faturamento, custos, a receber, margem média, insight de margem e ranking de retorno
+- **Lançamento Rápido:** produto, serviço ou despesa numa tela só, com sugestão
+  de preço por margem (35% / Ideal 45% / 60%) e formas de pagamento
+- **Gestão de clientes:** contas em aberto por cliente, dar baixa, lembrete
+  gentil pronto pra copiar e colar no WhatsApp
+- **Catálogo:** produtos e serviços com margem, lucro unitário, alerta de
+  estoque baixo e venda em poucos toques (inclui fiado)
+- Dinheiro: entradas e saídas com categoria e status pago/pendente
+- Calculadora "Quanto cobrar?" (custo + taxa + lucro → preço sugerido)
+- Radar MEI com barra de progresso e alertas
+- Dados de exemplo na primeira abertura (apagáveis)
+
+### v0.1
 
 - Tela inicial com "Sobrou pra mim este mês", vendas de hoje,
   a receber/a pagar e atalhos grandes
@@ -65,13 +80,13 @@ export ANDROID_HOME=/caminho/do/android-sdk
 ./build.sh
 ```
 
-Isso gera `erpocket-v0.1.apk` (assinatura debug) na raiz do projeto.
+Isso gera `erpocket-v0.2.apk` (assinatura debug) na raiz do projeto.
 Para instalar: envie o APK ao celular, abra o arquivo e permita
 "instalar apps desconhecidos" quando o Android perguntar.
 
 ## Stack
 
-Android nativo (Java, Views, SQLite) na v0.1 — leve, rápido e sem
+Android nativo (Java, Views, SQLite) — leve, rápido e sem
 dependências. Nuvem planejada com Supabase (Postgres + Auth + Edge
 Functions) e app multiplataforma nas fases seguintes.
 
