@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://xqvlordqozyhqsvzovcb.supabase.co; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Erpocket — painel admin</title>
 <!--
   Painel admin do Erpocket (aprovação de acesso).
@@ -127,6 +129,8 @@
       <input id="cob-email" type="email" placeholder="cliente@email.com">
       <label for="cob-nome">Nome (pra mensagem)</label>
       <input id="cob-nome" type="text" placeholder="Nome">
+      <label for="cob-pix">Sua chave Pix (fica só neste aparelho)</label>
+      <input id="cob-pix" type="text" autocomplete="off" placeholder="Digite uma vez; não vai pro site">
       <label for="cob-plano">Plano</label>
       <select id="cob-plano">
         <option value="1|1490|Pro mensal — R$ 14,90">Pro mensal — R$ 14,90</option>
@@ -523,12 +527,20 @@
     var p = $("cob-plano").value.split("|");
     return {meses: parseInt(p[0],10), centavos: parseInt(p[1],10), rotulo: p[2]};
   }
+  function chavePix(){
+    var campo = $("cob-pix");
+    var v = campo.value.trim();
+    if (v) localStorage.setItem("erpocket-pix-admin", v);
+    return v;
+  }
+  try { $("cob-pix").value = localStorage.getItem("erpocket-pix-admin") || ""; } catch(e){}
   $("btn-cobranca").addEventListener("click", function(){
+    if (!chavePix()){ aviso("Digite sua chave Pix uma vez (fica só neste aparelho).", "erro"); $("cob-pix").focus(); return; }
     var nome = $("cob-nome").value.trim() || "tudo bem";
     var plano = planoSelecionado();
     copiarTexto(
       "Olá, " + nome + "! Pra assinar o " + plano.rotulo + " do Erpocket, " +
-      "é só fazer o Pix pra chave 11970435556 (telefone, Santander) " +
+      "é só fazer o Pix pra chave " + chavePix() + " " +
       "e me mandar o comprovante aqui. Assim que eu conferir, libero seu " +
       "acesso na hora. Qualquer dúvida, me chama!\n— Erpocket", "Cobrança");
   });

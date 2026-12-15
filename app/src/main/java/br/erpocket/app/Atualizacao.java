@@ -1,6 +1,10 @@
 package br.erpocket.app;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Build;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -213,9 +217,46 @@ public class Atualizacao {
      * Baixa o APK e abre o instalador do Android (1 toque do usuário
      * confirma — exigência do sistema fora da loja).
      */
+    /** Só instala APK do mesmo pacote e assinado com a mesma chave. */
+    private void verificarAssinatura(File apk) throws Exception {
+        PackageManager pm = ctx.getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+        PackageInfo novo = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+        PackageInfo atual = pm.getPackageInfo(ctx.getPackageName(), flags);
+        if (novo == null || !ctx.getPackageName().equals(novo.packageName))
+            throw new Exception("pacote da atualização não confere");
+        java.util.Set<String> a = assinaturas(atual), b = assinaturas(novo);
+        if (a.isEmpty() || !a.equals(b))
+            throw new Exception("assinatura da atualização não confere");
+    }
+    private java.util.Set<String> assinaturas(PackageInfo info) throws Exception {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        Signature[] sigs;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null)
+            sigs = info.signingInfo.getApkContentsSigners();
+        else sigs = info.signatures;
+        if (sigs == null) return out;
+        for (Signature sig : sigs) {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(sig.toByteArray());
+            StringBuilder sb = new StringBuilder();
+            for (byte x : hash) sb.append(String.format("%02x", x));
+            out.add(sb.toString());
+        }
+        return out;
+    }
+
     public void baixarEInstalar(String urlApk, Callback cb) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
+                URL destino = new URL(urlApk);
+                String host = destino.getHost();
+                if (!"https".equalsIgnoreCase(destino.getProtocol())
+                        || !("github.com".equals(host)
+                        || host.endsWith(".githubusercontent.com")))
+                    throw new Exception("url de atualização não confiável");
                 File pasta = new File(ctx.getCacheDir(), "backups");
                 if (!pasta.exists()) pasta.mkdirs();
                 File apk = new File(pasta, "erpocket-atualizacao.apk");
@@ -235,6 +276,7 @@ public class Atualizacao {
                 }
                 con.disconnect();
                 if (apk.length() < 50000) throw new Exception("apk pequeno demais");
+                verificarAssinatura(apk);
                 Uri uri = BackupProvider.uriPara(apk);
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setDataAndType(uri, "application/vnd.android.package-archive");

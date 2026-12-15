@@ -17,3 +17,14 @@ captures/
 .DS_Store
 .vscode/
 *.swp
+
+# Segredos — nunca versionar
+.env
+.env.*
+*.env
+*secret*
+*credentials*
+service-account*.json
+MANUAL-DO-DONO.md
+LEADS-E-CAMPANHA.md
+leads-planilha-apps-script.gs
