@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.4.0] - 2026-12-15
+
+Clientes de verdade, fidelidade, avisos, contas com etapas e pedidos de
+marketplace preparados — sem remover nada das versões anteriores:
+
+- **Botão voltar do celular** navega pela pilha de telas do app (só sai
+  na tela inicial); formulário de lançamento preenchido pede confirmação
+  antes de descartar
+- **Cadastro de cliente visível e completo**: botão "+ Cadastrar
+  cliente", cadastro na hora dentro da venda/lançamento, endereço e
+  observações, editar/excluir (histórico fica) e ficha do cliente com
+  total comprado, em aberto, histórico e progresso da promoção
+- **Promoção de fidelidade configurável** (Configurações): a cada N
+  compras, desconto % ou brinde na próxima venda, com validade opcional.
+  O app conta as compras, mostra "faltam X pro prêmio" e oferece aplicar
+  na venda; resgates ficam no histórico
+- **Avisos**: sino com contador e central interna (a receber vencendo/
+  atrasado, estoque baixo, prêmio disponível, pedido novo, pagamento
+  aguardando liberação) + notificação diária local às 9h, sem servidor,
+  configurável por tipo; sem permissão, fica só a central
+- **Contas a pagar/receber com etapas** (o fluxo profissional, em
+  linguagem simples): pedido de compra/venda a prazo → anexar nota
+  fiscal (foto/PDF) → conferir → liberar → pago/recebido, com linha do
+  tempo e histórico de datas. Conta simples pode pular etapas; o
+  lançamento rápido continua rápido. Cadastro de fornecedores incluído
+- **Pedidos de marketplace (preparado, não conectado)**: seção em
+  Configurações (Mercado Livre/Shopee, autorização OAuth na próxima
+  fase — nunca senha no app), tela Pedidos com importação manual
+  (formulário ou colar JSON/CSV) e tratativa completa: separar, enviar,
+  concluir gerando a venda, baixando estoque e vinculando/criando o
+  cliente. Ponto de integração da API isolado em `Marketplace.java`
+- **Backup formato 2**: inclui fornecedores, etapas, resgates, pedidos
+  de marketplace, promoção/avisos e anexos de nota em base64 (até 2 MB
+  por arquivo; acima disso vai só o nome e o resumo avisa). Backups do
+  formato 1 continuam importáveis
+- Banco v3 com migração segura (só adiciona colunas/tabelas)
+
 ## [0.3.0] - 2026-12-15
 
 Backup de verdade, configurações, responsivo e animações leves — sem

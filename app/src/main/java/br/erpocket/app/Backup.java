@@ -14,6 +14,12 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 2 (v0.4): tudo do formato 1 + fornecedores, etapas do fluxo de
+ * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
+ * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
+ * por arquivo; acima disso vai só o nome, e o resumo avisa).
+ * A leitura aceita os formatos 1 e 2.
+ *
  * Formato 1 (v0.3):
  * {
  *   "app": "erpocket", "formato": 1, "versao_app": "0.3", "schema": 2,
@@ -27,8 +33,8 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 1;
-    public static final String VERSAO_APP = "0.3";
+    public static final int FORMATO = 2;
+    public static final String VERSAO_APP = "0.4";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -39,6 +45,14 @@ public class Backup {
         public final List<Db.Cliente> clientes = new ArrayList<>();
         public final List<Db.Lancamento> lancamentos = new ArrayList<>();
         public final List<Db.Pedido> pedidos = new ArrayList<>();
+        public final List<Db.Fornecedor> fornecedores = new ArrayList<>();
+        public final List<Db.EtapaHistorico> historico = new ArrayList<>();
+        public final List<Db.Resgate> resgates = new ArrayList<>();
+        public final List<Db.PedidoMarket> pedidosMarket = new ArrayList<>();
+        /** nome do arquivo -> conteúdo base64 (anexos de nota fiscal). */
+        public final java.util.Map<String, String> anexos = new java.util.HashMap<>();
+        public int anexosSemConteudo = 0;
+        public final java.util.Map<String, Object> configExtra = new java.util.HashMap<>();
 
         public String resumo() {
             StringBuilder s = new StringBuilder();
@@ -50,6 +64,15 @@ public class Backup {
             s.append("• ").append(clientes.size()).append(" clientes\n");
             s.append("• ").append(lancamentos.size()).append(" lançamentos\n");
             s.append("• ").append(pedidos.size()).append(" vendas registradas");
+            if (!fornecedores.isEmpty())
+                s.append("\n• ").append(fornecedores.size()).append(" fornecedores");
+            if (!pedidosMarket.isEmpty())
+                s.append("\n• ").append(pedidosMarket.size()).append(" pedidos de marketplace");
+            if (!anexos.isEmpty())
+                s.append("\n• ").append(anexos.size()).append(" nota(s) fiscal(is) anexada(s)");
+            if (anexosSemConteudo > 0)
+                s.append("\n• ").append(anexosSemConteudo)
+                 .append(" anexo(s) grande(s) demais: só o nome veio no backup");
             return s.toString();
         }
     }
@@ -59,11 +82,14 @@ public class Backup {
     }
 
     public static String exportar(Db db, SharedPreferences prefs) throws Exception {
+        return exportar(db, prefs, null);
+    }
+    public static String exportar(Db db, SharedPreferences prefs, java.io.File pastaAnexos) throws Exception {
         JSONObject raiz = new JSONObject();
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 2);
+        raiz.put("schema", 3);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -71,6 +97,16 @@ public class Backup {
         config.put("nome_negocio", prefs.getString("nome_negocio", "Seu negócio"));
         config.put("meta_mes", (double) prefs.getFloat("meta_mes", 3000f));
         config.put("exemplos_apagados", prefs.getBoolean("exemplos_apagados", false));
+        config.put("promo_ativa", prefs.getBoolean("promo_ativa", false));
+        config.put("promo_n", prefs.getInt("promo_n", 10));
+        config.put("promo_tipo", prefs.getString("promo_tipo", "desconto"));
+        config.put("promo_valor", (double) prefs.getFloat("promo_valor", 10f));
+        config.put("promo_brinde", prefs.getString("promo_brinde", ""));
+        config.put("promo_validade", prefs.getString("promo_validade", ""));
+        config.put("avisos_sistema", prefs.getBoolean("avisos_sistema", true));
+        for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
+                "aviso_pedidos", "aviso_liberacao"})
+            config.put(k, prefs.getBoolean(k, true));
         raiz.put("config", config);
 
         JSONArray produtos = new JSONArray();
@@ -89,6 +125,7 @@ public class Backup {
             JSONObject o = new JSONObject();
             o.put("id", c.id); o.put("nome", nulo(c.nome));
             o.put("telefone", nulo(c.telefone)); o.put("documento", nulo(c.documento));
+            o.put("endereco", nulo(c.endereco)); o.put("observacoes", nulo(c.observacoes));
             o.put("exemplo", c.exemplo);
             clientes.put(o);
         }
@@ -103,6 +140,17 @@ public class Backup {
             o.put("pago", l.pago); o.put("exemplo", l.exemplo);
             o.put("cliente_id", l.clienteId);
             if (l.vencimento != null) o.put("vencimento", l.vencimento);
+            o.put("fornecedor_id", l.fornecedorId);
+            o.put("etapa", nulo(l.etapa));
+            o.put("forma_pagamento", nulo(l.formaPagamento));
+            o.put("anexo_nome", nulo(l.anexoNome));
+            if (pastaAnexos != null && l.anexoNome != null && !l.anexoNome.isEmpty()) {
+                java.io.File arq = new java.io.File(pastaAnexos, l.anexoNome);
+                if (arq.exists() && arq.length() <= 2 * 1024 * 1024) {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(arq.toPath());
+                    o.put("anexo_base64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                }
+            }
             lancamentos.put(o);
         }
         raiz.put("lancamentos", lancamentos);
@@ -117,6 +165,48 @@ public class Backup {
             pedidos.put(o);
         }
         raiz.put("pedidos", pedidos);
+
+        JSONArray fornecedores = new JSONArray();
+        for (Db.Fornecedor f : db.fornecedores()) {
+            JSONObject o = new JSONObject();
+            o.put("id", f.id); o.put("nome", nulo(f.nome));
+            o.put("contato", nulo(f.contato)); o.put("documento", nulo(f.documento));
+            o.put("exemplo", f.exemplo);
+            fornecedores.put(o);
+        }
+        raiz.put("fornecedores", fornecedores);
+
+        JSONArray historico = new JSONArray();
+        for (Db.EtapaHistorico h : db.historicoTodo()) {
+            JSONObject o = new JSONObject();
+            o.put("id", h.id); o.put("lancamento_id", h.lancamentoId);
+            o.put("etapa", nulo(h.etapa)); o.put("data", nulo(h.data));
+            historico.put(o);
+        }
+        raiz.put("etapas_historico", historico);
+
+        JSONArray resgates = new JSONArray();
+        for (Db.Resgate r : db.resgates()) {
+            JSONObject o = new JSONObject();
+            o.put("id", r.id); o.put("cliente_id", r.clienteId);
+            o.put("data", nulo(r.data)); o.put("descricao", nulo(r.descricao));
+            o.put("valor", r.valor);
+            resgates.put(o);
+        }
+        raiz.put("fidelidade_resgates", resgates);
+
+        JSONArray pedidosMarket = new JSONArray();
+        for (Db.PedidoMarket pm : db.pedidosMarket()) {
+            JSONObject o = new JSONObject();
+            o.put("id", pm.id); o.put("origem", nulo(pm.origem));
+            o.put("codigo", nulo(pm.codigo)); o.put("cliente_nome", nulo(pm.clienteNome));
+            o.put("cliente_id", pm.clienteId); o.put("item_nome", nulo(pm.itemNome));
+            o.put("qtd", pm.qtd); o.put("total", pm.total); o.put("taxa", pm.taxa);
+            o.put("status", nulo(pm.status)); o.put("data", nulo(pm.data));
+            o.put("lancamento_id", pm.lancamentoId); o.put("exemplo", pm.exemplo);
+            pedidosMarket.put(o);
+        }
+        raiz.put("pedidos_market", pedidosMarket);
 
         return raiz.toString(2);
     }
@@ -150,6 +240,16 @@ public class Backup {
             d.nomeNegocio = config.optString("nome_negocio", "");
             d.metaMes = config.optDouble("meta_mes", 0);
             d.exemplosApagados = config.optBoolean("exemplos_apagados", false);
+            d.configExtra.put("promo_ativa", config.optBoolean("promo_ativa", false));
+            d.configExtra.put("promo_n", config.optInt("promo_n", 10));
+            d.configExtra.put("promo_tipo", config.optString("promo_tipo", "desconto"));
+            d.configExtra.put("promo_valor", config.optDouble("promo_valor", 10));
+            d.configExtra.put("promo_brinde", config.optString("promo_brinde", ""));
+            d.configExtra.put("promo_validade", config.optString("promo_validade", ""));
+            d.configExtra.put("avisos_sistema", config.optBoolean("avisos_sistema", true));
+            for (String k : new String[]{"aviso_vencendo", "aviso_estoque", "aviso_premio",
+                    "aviso_pedidos", "aviso_liberacao"})
+                d.configExtra.put(k, config.optBoolean(k, true));
         }
         try {
             JSONArray produtos = raiz.optJSONArray("produtos");
@@ -173,6 +273,8 @@ public class Backup {
                 c.nome = textoObrigatorio(o, "nome");
                 c.telefone = o.optString("telefone", "");
                 c.documento = o.optString("documento", "");
+                c.endereco = o.optString("endereco", "");
+                c.observacoes = o.optString("observacoes", "");
                 c.exemplo = o.optBoolean("exemplo", false);
                 d.clientes.add(c);
             }
@@ -191,6 +293,16 @@ public class Backup {
                 l.clienteId = o.optLong("cliente_id", 0);
                 String venc = o.optString("vencimento", "");
                 l.vencimento = venc.isEmpty() ? null : dataValida(venc);
+                l.fornecedorId = o.optLong("fornecedor_id", 0);
+                String etapa = o.optString("etapa", "");
+                l.etapa = etapa.isEmpty() ? (l.pago ? "concluido" : "solicitacao") : etapa;
+                l.formaPagamento = o.optString("forma_pagamento", "");
+                l.anexoNome = o.optString("anexo_nome", "");
+                String b64 = o.optString("anexo_base64", "");
+                if (!l.anexoNome.isEmpty() && !b64.isEmpty())
+                    d.anexos.put(l.anexoNome, b64);
+                else if (!l.anexoNome.isEmpty())
+                    d.anexosSemConteudo++;
                 d.lancamentos.add(l);
             }
             JSONArray pedidos = raiz.optJSONArray("pedidos");
@@ -205,6 +317,57 @@ public class Backup {
                 p.data = dataValida(o.optString("data", ""));
                 p.exemplo = o.optBoolean("exemplo", false);
                 d.pedidos.add(p);
+            }
+            JSONArray fornecedores = raiz.optJSONArray("fornecedores");
+            if (fornecedores != null) for (int i = 0; i < fornecedores.length(); i++) {
+                JSONObject o = fornecedores.getJSONObject(i);
+                Db.Fornecedor f = new Db.Fornecedor();
+                f.id = o.optLong("id", 0);
+                f.nome = textoObrigatorio(o, "nome");
+                f.contato = o.optString("contato", "");
+                f.documento = o.optString("documento", "");
+                f.exemplo = o.optBoolean("exemplo", false);
+                d.fornecedores.add(f);
+            }
+            JSONArray historico = raiz.optJSONArray("etapas_historico");
+            if (historico != null) for (int i = 0; i < historico.length(); i++) {
+                JSONObject o = historico.getJSONObject(i);
+                Db.EtapaHistorico h = new Db.EtapaHistorico();
+                h.id = o.optLong("id", 0);
+                h.lancamentoId = o.optLong("lancamento_id", 0);
+                h.etapa = o.optString("etapa", "");
+                h.data = dataValida(o.optString("data", Db.hoje()));
+                d.historico.add(h);
+            }
+            JSONArray resgates = raiz.optJSONArray("fidelidade_resgates");
+            if (resgates != null) for (int i = 0; i < resgates.length(); i++) {
+                JSONObject o = resgates.getJSONObject(i);
+                Db.Resgate r = new Db.Resgate();
+                r.id = o.optLong("id", 0);
+                r.clienteId = o.optLong("cliente_id", 0);
+                r.data = dataValida(o.optString("data", Db.hoje()));
+                r.descricao = o.optString("descricao", "");
+                r.valor = o.optDouble("valor", 0);
+                d.resgates.add(r);
+            }
+            JSONArray pedidosMarket = raiz.optJSONArray("pedidos_market");
+            if (pedidosMarket != null) for (int i = 0; i < pedidosMarket.length(); i++) {
+                JSONObject o = pedidosMarket.getJSONObject(i);
+                Db.PedidoMarket pm = new Db.PedidoMarket();
+                pm.id = o.optLong("id", 0);
+                pm.origem = o.optString("origem", Marketplace.MANUAL);
+                pm.codigo = o.optString("codigo", "");
+                pm.clienteNome = o.optString("cliente_nome", "");
+                pm.clienteId = o.optLong("cliente_id", 0);
+                pm.itemNome = o.optString("item_nome", "");
+                pm.qtd = Math.max(1, o.optInt("qtd", 1));
+                pm.total = numero(o, "total");
+                pm.taxa = o.optDouble("taxa", 0);
+                pm.status = o.optString("status", "novo");
+                pm.data = dataValida(o.optString("data", Db.hoje()));
+                pm.lancamentoId = o.optLong("lancamento_id", 0);
+                pm.exemplo = o.optBoolean("exemplo", false);
+                d.pedidosMarket.add(pm);
             }
         } catch (IllegalArgumentException e) {
             throw e;

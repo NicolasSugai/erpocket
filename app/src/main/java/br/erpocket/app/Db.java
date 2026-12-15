@@ -23,31 +23,71 @@ public class Db extends SQLiteOpenHelper {
     }
     public static class Cliente {
         public long id; public String nome, telefone, documento; public boolean exemplo;
+        public String endereco = "", observacoes = "";
+    }
+    public static class Fornecedor {
+        public long id; public String nome, contato, documento; public boolean exemplo;
+    }
+    /** Etapa do fluxo de pagamento (v0.4): solicitacao -> nota -> verificacao -> liberacao -> concluido. */
+    public static class EtapaHistorico {
+        public long id, lancamentoId; public String etapa, data;
+    }
+    public static class Resgate {
+        public long id, clienteId; public String data, descricao; public double valor;
+    }
+    /** Pedido vindo de marketplace (Mercado Livre/Shopee), importado manual ou, no futuro, via API. */
+    public static class PedidoMarket {
+        public long id, clienteId, lancamentoId; public String origem, codigo, clienteNome;
+        public String itemNome, status, data; public int qtd; public double total, taxa;
+        public boolean exemplo;
     }
     public static class Lancamento {
         public long id; public String tipo, categoria, descricao, data; public double valor;
         public boolean pago, exemplo; public long clienteId; public String vencimento;
+        public long fornecedorId; public String etapa = "solicitacao";
+        public String formaPagamento = "", anexoNome = "";
     }
     public static class Pedido {
         public long id, produtoId, clienteId; public int qtd; public double total;
         public String data; public boolean exemplo;
     }
 
-    public Db(Context ctx) { super(ctx, "erpocket.db", null, 2); }
+    /** Id do lançamento criado na última venda (para vincular pedido de marketplace). */
+    public long ultimoLancamentoId = 0;
+
+    public Db(Context ctx) { super(ctx, "erpocket.db", null, 3); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto')");
-        db.execSQL("CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, documento TEXT, exemplo INTEGER DEFAULT 0)");
-        db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, categoria TEXT, descricao TEXT, valor REAL, data TEXT, pago INTEGER DEFAULT 1, exemplo INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, vencimento TEXT)");
+        db.execSQL("CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, documento TEXT, exemplo INTEGER DEFAULT 0, endereco TEXT DEFAULT '', observacoes TEXT DEFAULT '')");
+        db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, categoria TEXT, descricao TEXT, valor REAL, data TEXT, pago INTEGER DEFAULT 1, exemplo INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, vencimento TEXT, fornecedor_id INTEGER DEFAULT 0, etapa TEXT DEFAULT 'solicitacao', forma_pagamento TEXT DEFAULT '', anexo_nome TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE pedidos(id INTEGER PRIMARY KEY AUTOINCREMENT, produto_id INTEGER, cliente_id INTEGER, qtd INTEGER, total REAL, data TEXT, exemplo INTEGER DEFAULT 0)");
+        criarTabelasV3(db);
+    }
+    private void criarTabelasV3(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS fornecedores(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, contato TEXT, documento TEXT, exemplo INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS etapas_historico(id INTEGER PRIMARY KEY AUTOINCREMENT, lancamento_id INTEGER, etapa TEXT, data TEXT)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS fidelidade_resgates(id INTEGER PRIMARY KEY AUTOINCREMENT, cliente_id INTEGER, data TEXT, descricao TEXT, valor REAL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS pedidos_market(id INTEGER PRIMARY KEY AUTOINCREMENT, origem TEXT, codigo TEXT, cliente_nome TEXT, cliente_id INTEGER DEFAULT 0, item_nome TEXT, qtd INTEGER DEFAULT 1, total REAL, taxa REAL DEFAULT 0, status TEXT DEFAULT 'novo', data TEXT, lancamento_id INTEGER DEFAULT 0, exemplo INTEGER DEFAULT 0)");
     }
 
-    /** v1 -> v2 (Warm Clarity): só adiciona colunas, nunca apaga dados. */
+    /** Migrações só adicionam colunas/tabelas, nunca apagam dados. */
     @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
         if (o < 2) {
             addColuna(db, "produtos", "tipo", "TEXT DEFAULT 'produto'");
             addColuna(db, "lancamentos", "cliente_id", "INTEGER DEFAULT 0");
             addColuna(db, "lancamentos", "vencimento", "TEXT");
+        }
+        if (o < 3) {
+            addColuna(db, "clientes", "endereco", "TEXT DEFAULT ''");
+            addColuna(db, "clientes", "observacoes", "TEXT DEFAULT ''");
+            addColuna(db, "lancamentos", "fornecedor_id", "INTEGER DEFAULT 0");
+            addColuna(db, "lancamentos", "etapa", "TEXT DEFAULT 'solicitacao'");
+            addColuna(db, "lancamentos", "forma_pagamento", "TEXT DEFAULT ''");
+            addColuna(db, "lancamentos", "anexo_nome", "TEXT DEFAULT ''");
+            criarTabelasV3(db);
+            // quem já estava pago entra como concluído no fluxo novo
+            db.execSQL("UPDATE lancamentos SET etapa='concluido' WHERE pago=1");
         }
     }
     private void addColuna(SQLiteDatabase db, String tabela, String coluna, String tipo) {
@@ -107,6 +147,8 @@ public class Db extends SQLiteOpenHelper {
         db.delete("clientes", "exemplo=1", null);
         db.delete("lancamentos", "exemplo=1", null);
         db.delete("pedidos", "exemplo=1", null);
+        db.delete("fornecedores", "exemplo=1", null);
+        db.delete("pedidos_market", "exemplo=1", null);
     }
     public boolean temExemplos() {
         Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM produtos WHERE exemplo=1", null);
@@ -144,7 +186,10 @@ public class Db extends SQLiteOpenHelper {
         v.put("data", data); v.put("pago", pago ? 1 : 0); v.put("exemplo", ex ? 1 : 0);
         v.put("cliente_id", clienteId);
         if (vencimento != null) v.put("vencimento", vencimento);
-        return db.insert("lancamentos", null, v);
+        v.put("etapa", pago ? "concluido" : "solicitacao");
+        long id = db.insert("lancamentos", null, v);
+        registrarEtapa(db, id, pago ? "concluido" : "solicitacao");
+        return id;
     }
     public long addLanc(String tipo, String cat, String desc, double valor, boolean pago) {
         return addLanc(getWritableDatabase(), tipo, cat, desc, valor, hoje(), pago, 0, null, false);
@@ -180,8 +225,15 @@ public class Db extends SQLiteOpenHelper {
         Cursor c = getReadableDatabase().query("clientes", null, null, null, null, null, "nome");
         while (c.moveToNext()) {
             Cliente cl = new Cliente();
-            cl.id = c.getLong(0); cl.nome = c.getString(1); cl.telefone = c.getString(2);
-            cl.documento = c.getString(3); cl.exemplo = c.getInt(4) == 1;
+            cl.id = c.getLong(c.getColumnIndexOrThrow("id"));
+            cl.nome = c.getString(c.getColumnIndexOrThrow("nome"));
+            cl.telefone = c.getString(c.getColumnIndexOrThrow("telefone"));
+            cl.documento = c.getString(c.getColumnIndexOrThrow("documento"));
+            cl.exemplo = c.getInt(c.getColumnIndexOrThrow("exemplo")) == 1;
+            int ei = c.getColumnIndex("endereco");
+            if (ei >= 0 && !c.isNull(ei)) cl.endereco = c.getString(ei);
+            int oi = c.getColumnIndex("observacoes");
+            if (oi >= 0 && !c.isNull(oi)) cl.observacoes = c.getString(oi);
             out.add(cl);
         }
         c.close(); return out;
@@ -203,6 +255,14 @@ public class Db extends SQLiteOpenHelper {
             if (ci >= 0 && !c.isNull(ci)) l.clienteId = c.getLong(ci);
             int vi = c.getColumnIndex("vencimento");
             if (vi >= 0 && !c.isNull(vi)) l.vencimento = c.getString(vi);
+            int fi = c.getColumnIndex("fornecedor_id");
+            if (fi >= 0 && !c.isNull(fi)) l.fornecedorId = c.getLong(fi);
+            int et = c.getColumnIndex("etapa");
+            if (et >= 0 && !c.isNull(et) && !c.getString(et).isEmpty()) l.etapa = c.getString(et);
+            int fp = c.getColumnIndex("forma_pagamento");
+            if (fp >= 0 && !c.isNull(fp)) l.formaPagamento = c.getString(fp);
+            int an = c.getColumnIndex("anexo_nome");
+            if (an >= 0 && !c.isNull(an)) l.anexoNome = c.getString(an);
             out.add(l);
         }
         c.close(); return out;
@@ -232,12 +292,23 @@ public class Db extends SQLiteOpenHelper {
      */
     public void substituirTudo(List<Produto> produtos, List<Cliente> clientes,
                                List<Lancamento> lancamentos, List<Pedido> pedidos) {
+        substituirTudo(produtos, clientes, lancamentos, pedidos,
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+    }
+    public void substituirTudo(List<Produto> produtos, List<Cliente> clientes,
+                               List<Lancamento> lancamentos, List<Pedido> pedidos,
+                               List<Fornecedor> fornecedores, List<EtapaHistorico> historico,
+                               List<Resgate> resgates, List<PedidoMarket> pedidosMarket) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            db.delete("pedidos_market", null, null);
+            db.delete("fidelidade_resgates", null, null);
+            db.delete("etapas_historico", null, null);
             db.delete("pedidos", null, null);
             db.delete("lancamentos", null, null);
             db.delete("clientes", null, null);
+            db.delete("fornecedores", null, null);
             db.delete("produtos", null, null);
             for (Produto p : produtos) {
                 ContentValues v = new ContentValues();
@@ -253,6 +324,8 @@ public class Db extends SQLiteOpenHelper {
                 if (cl.id > 0) v.put("id", cl.id);
                 v.put("nome", cl.nome); v.put("telefone", cl.telefone);
                 v.put("documento", cl.documento); v.put("exemplo", cl.exemplo ? 1 : 0);
+                v.put("endereco", cl.endereco == null ? "" : cl.endereco);
+                v.put("observacoes", cl.observacoes == null ? "" : cl.observacoes);
                 db.insertOrThrow("clientes", null, v);
             }
             for (Lancamento l : lancamentos) {
@@ -263,6 +336,11 @@ public class Db extends SQLiteOpenHelper {
                 v.put("data", l.data); v.put("pago", l.pago ? 1 : 0);
                 v.put("exemplo", l.exemplo ? 1 : 0); v.put("cliente_id", l.clienteId);
                 if (l.vencimento != null) v.put("vencimento", l.vencimento);
+                v.put("fornecedor_id", l.fornecedorId);
+                v.put("etapa", l.etapa == null || l.etapa.isEmpty()
+                        ? (l.pago ? "concluido" : "solicitacao") : l.etapa);
+                v.put("forma_pagamento", l.formaPagamento == null ? "" : l.formaPagamento);
+                v.put("anexo_nome", l.anexoNome == null ? "" : l.anexoNome);
                 db.insertOrThrow("lancamentos", null, v);
             }
             for (Pedido p : pedidos) {
@@ -272,6 +350,39 @@ public class Db extends SQLiteOpenHelper {
                 v.put("qtd", p.qtd); v.put("total", p.total); v.put("data", p.data);
                 v.put("exemplo", p.exemplo ? 1 : 0);
                 db.insertOrThrow("pedidos", null, v);
+            }
+            for (Fornecedor f : fornecedores) {
+                ContentValues v = new ContentValues();
+                if (f.id > 0) v.put("id", f.id);
+                v.put("nome", f.nome); v.put("contato", f.contato);
+                v.put("documento", f.documento); v.put("exemplo", f.exemplo ? 1 : 0);
+                db.insertOrThrow("fornecedores", null, v);
+            }
+            for (EtapaHistorico h : historico) {
+                ContentValues v = new ContentValues();
+                if (h.id > 0) v.put("id", h.id);
+                v.put("lancamento_id", h.lancamentoId);
+                v.put("etapa", h.etapa); v.put("data", h.data);
+                db.insertOrThrow("etapas_historico", null, v);
+            }
+            for (Resgate r : resgates) {
+                ContentValues v = new ContentValues();
+                if (r.id > 0) v.put("id", r.id);
+                v.put("cliente_id", r.clienteId); v.put("data", r.data);
+                v.put("descricao", r.descricao); v.put("valor", r.valor);
+                db.insertOrThrow("fidelidade_resgates", null, v);
+            }
+            for (PedidoMarket pm : pedidosMarket) {
+                ContentValues v = new ContentValues();
+                if (pm.id > 0) v.put("id", pm.id);
+                v.put("origem", pm.origem); v.put("codigo", pm.codigo);
+                v.put("cliente_nome", pm.clienteNome); v.put("cliente_id", pm.clienteId);
+                v.put("item_nome", pm.itemNome); v.put("qtd", pm.qtd);
+                v.put("total", pm.total); v.put("taxa", pm.taxa);
+                v.put("status", pm.status); v.put("data", pm.data);
+                v.put("lancamento_id", pm.lancamentoId);
+                v.put("exemplo", pm.exemplo ? 1 : 0);
+                db.insertOrThrow("pedidos_market", null, v);
             }
             db.setTransactionSuccessful();
         } finally {
@@ -289,8 +400,14 @@ public class Db extends SQLiteOpenHelper {
      * pago=false = fiado, vence em 7 dias e aparece em Gestão de clientes.
      */
     public double vender(Produto p, int qtd, Cliente cliente, boolean pago, String forma, double taxaPct) {
+        return vender(p, qtd, cliente, pago, forma, taxaPct, 0, null);
+    }
+    /** descontoPct = benefício de fidelidade; brinde != null registra o resgate do brinde. */
+    public double vender(Produto p, int qtd, Cliente cliente, boolean pago, String forma,
+                         double taxaPct, double descontoPct, String brinde) {
         SQLiteDatabase db = getWritableDatabase();
-        double total = p.preco * qtd;
+        double totalBruto = p.preco * qtd;
+        double total = totalBruto * (1 - descontoPct / 100.0);
         double liquido = total * (1 - taxaPct / 100.0);
         if (!p.servico()) {
             ContentValues v = new ContentValues();
@@ -304,24 +421,36 @@ public class Db extends SQLiteOpenHelper {
         db.insert("pedidos", null, ped);
         String desc = "Venda: " + qtd + "x " + p.nome
                 + (cliente == null ? "" : " (" + cliente.nome + ")")
-                + (pago ? " • " + forma : " • fiado");
-        addLanc(db, "receita", "Vendas", desc, pago ? liquido : total, hoje(), pago,
+                + (pago ? " • " + forma : " • fiado")
+                + (descontoPct > 0 ? " • fidelidade −" + (int) descontoPct + "%" : "")
+                + (brinde != null ? " • brinde: " + brinde : "");
+        long lancId = addLanc(db, "receita", "Vendas", desc, pago ? liquido : total, hoje(), pago,
                 cliente == null ? 0 : cliente.id, pago ? null : deslocarDias(hoje(), 7), false);
+        if (cliente != null && (descontoPct > 0 || brinde != null)) {
+            ContentValues r = new ContentValues();
+            r.put("cliente_id", cliente.id); r.put("data", hoje());
+            r.put("descricao", brinde != null ? "Brinde: " + brinde
+                    : "Desconto de fidelidade de " + (int) descontoPct + "%");
+            r.put("valor", totalBruto - total);
+            db.insert("fidelidade_resgates", null, r);
+        }
+        ultimoLancamentoId = lancId;
         return pago ? liquido : total;
     }
 
     public void marcarPago(long id) {
-        ContentValues v = new ContentValues(); v.put("pago", 1);
+        ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
         getWritableDatabase().update("lancamentos", v, "id=?", new String[]{String.valueOf(id)});
+        registrarEtapa(getWritableDatabase(), id, "concluido");
     }
     /** Dar baixa: marca como recebidos todos os lançamentos em aberto do cliente. */
     public void darBaixaCliente(long clienteId) {
-        ContentValues v = new ContentValues(); v.put("pago", 1);
+        ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
         getWritableDatabase().update("lancamentos", v,
                 "cliente_id=? AND tipo='receita' AND pago=0", new String[]{String.valueOf(clienteId)});
     }
     public void darBaixaSemCliente() {
-        ContentValues v = new ContentValues(); v.put("pago", 1);
+        ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
         getWritableDatabase().update("lancamentos", v,
                 "(cliente_id IS NULL OR cliente_id=0) AND tipo='receita' AND pago=0", null);
     }
@@ -360,5 +489,199 @@ public class Db extends SQLiteOpenHelper {
     }
     public int clientesRecorrentes() {
         return conta("SELECT COUNT(*) FROM (SELECT cliente_id FROM pedidos WHERE cliente_id>0 GROUP BY cliente_id HAVING COUNT(*)>=2)");
+    }
+
+    // ---------- v0.4: clientes completos ----------
+    public long addCliente(String nome, String tel, String doc, String endereco, String obs) {
+        ContentValues v = new ContentValues();
+        v.put("nome", nome); v.put("telefone", tel); v.put("documento", doc);
+        v.put("endereco", endereco); v.put("observacoes", obs); v.put("exemplo", 0);
+        return getWritableDatabase().insert("clientes", null, v);
+    }
+    public void atualizarCliente(long id, String nome, String tel, String doc, String endereco, String obs) {
+        ContentValues v = new ContentValues();
+        v.put("nome", nome); v.put("telefone", tel); v.put("documento", doc);
+        v.put("endereco", endereco); v.put("observacoes", obs);
+        getWritableDatabase().update("clientes", v, "id=?", new String[]{String.valueOf(id)});
+    }
+    /** Exclui o cadastro; lançamentos/pedidos antigos ficam (sem vínculo), nada de histórico some. */
+    public void excluirCliente(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues v = new ContentValues(); v.put("cliente_id", 0);
+        db.update("lancamentos", v, "cliente_id=?", new String[]{String.valueOf(id)});
+        db.update("pedidos", v, "cliente_id=?", new String[]{String.valueOf(id)});
+        db.delete("clientes", "id=?", new String[]{String.valueOf(id)});
+    }
+    public Cliente clientePorId(long id) {
+        for (Cliente c : clientes()) if (c.id == id) return c;
+        return null;
+    }
+    public Cliente clientePorNome(String nome) {
+        if (nome == null) return null;
+        for (Cliente c : clientes())
+            if (c.nome != null && c.nome.trim().equalsIgnoreCase(nome.trim())) return c;
+        return null;
+    }
+    public int comprasCliente(long clienteId) {
+        return conta("SELECT COUNT(*) FROM pedidos WHERE cliente_id=?", String.valueOf(clienteId));
+    }
+    public double totalCompradoCliente(long clienteId) {
+        return soma("SELECT SUM(total) FROM pedidos WHERE cliente_id=?", String.valueOf(clienteId));
+    }
+    public double abertoCliente(long clienteId) {
+        return soma("SELECT SUM(valor) FROM lancamentos WHERE tipo='receita' AND pago=0 AND cliente_id=?",
+                String.valueOf(clienteId));
+    }
+
+    // ---------- v0.4: fidelidade ----------
+    public int resgatesCliente(long clienteId) {
+        return conta("SELECT COUNT(*) FROM fidelidade_resgates WHERE cliente_id=?", String.valueOf(clienteId));
+    }
+    public List<Resgate> resgates() {
+        List<Resgate> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("fidelidade_resgates", null, null, null, null, null, "data DESC, id DESC");
+        while (c.moveToNext()) {
+            Resgate r = new Resgate();
+            r.id = c.getLong(0); r.clienteId = c.getLong(1); r.data = c.getString(2);
+            r.descricao = c.getString(3); r.valor = c.getDouble(4);
+            out.add(r);
+        }
+        c.close(); return out;
+    }
+
+    // ---------- v0.4: fornecedores ----------
+    public long addFornecedor(String nome, String contato, String doc) {
+        ContentValues v = new ContentValues();
+        v.put("nome", nome); v.put("contato", contato); v.put("documento", doc); v.put("exemplo", 0);
+        return getWritableDatabase().insert("fornecedores", null, v);
+    }
+    public void atualizarFornecedor(long id, String nome, String contato, String doc) {
+        ContentValues v = new ContentValues();
+        v.put("nome", nome); v.put("contato", contato); v.put("documento", doc);
+        getWritableDatabase().update("fornecedores", v, "id=?", new String[]{String.valueOf(id)});
+    }
+    public void excluirFornecedor(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues v = new ContentValues(); v.put("fornecedor_id", 0);
+        db.update("lancamentos", v, "fornecedor_id=?", new String[]{String.valueOf(id)});
+        db.delete("fornecedores", "id=?", new String[]{String.valueOf(id)});
+    }
+    public List<Fornecedor> fornecedores() {
+        List<Fornecedor> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("fornecedores", null, null, null, null, null, "nome");
+        while (c.moveToNext()) {
+            Fornecedor f = new Fornecedor();
+            f.id = c.getLong(0); f.nome = c.getString(1); f.contato = c.getString(2);
+            f.documento = c.getString(3); f.exemplo = c.getInt(4) == 1;
+            out.add(f);
+        }
+        c.close(); return out;
+    }
+    public Fornecedor fornecedorPorId(long id) {
+        for (Fornecedor f : fornecedores()) if (f.id == id) return f;
+        return null;
+    }
+
+    // ---------- v0.4: fluxo de pagamento (etapas) ----------
+    public void registrarEtapa(SQLiteDatabase db, long lancamentoId, String etapa) {
+        if (lancamentoId <= 0) return;
+        ContentValues v = new ContentValues();
+        v.put("lancamento_id", lancamentoId); v.put("etapa", etapa); v.put("data", hoje());
+        db.insert("etapas_historico", null, v);
+    }
+    /** Avança a etapa registrando no histórico. Concluir marca pago/recebido. */
+    public void avancarEtapa(long lancamentoId, String novaEtapa) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put("etapa", novaEtapa);
+        if ("concluido".equals(novaEtapa)) v.put("pago", 1);
+        db.update("lancamentos", v, "id=?", new String[]{String.valueOf(lancamentoId)});
+        registrarEtapa(db, lancamentoId, novaEtapa);
+    }
+    public void definirAnexo(long lancamentoId, String nomeArquivo) {
+        ContentValues v = new ContentValues(); v.put("anexo_nome", nomeArquivo);
+        getWritableDatabase().update("lancamentos", v, "id=?", new String[]{String.valueOf(lancamentoId)});
+    }
+    public List<EtapaHistorico> historicoEtapas(long lancamentoId) {
+        List<EtapaHistorico> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("etapas_historico", null, "lancamento_id=?",
+                new String[]{String.valueOf(lancamentoId)}, null, null, "id");
+        while (c.moveToNext()) {
+            EtapaHistorico h = new EtapaHistorico();
+            h.id = c.getLong(0); h.lancamentoId = c.getLong(1);
+            h.etapa = c.getString(2); h.data = c.getString(3);
+            out.add(h);
+        }
+        c.close(); return out;
+    }
+    public List<EtapaHistorico> historicoTodo() {
+        List<EtapaHistorico> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("etapas_historico", null, null, null, null, null, "id");
+        while (c.moveToNext()) {
+            EtapaHistorico h = new EtapaHistorico();
+            h.id = c.getLong(0); h.lancamentoId = c.getLong(1);
+            h.etapa = c.getString(2); h.data = c.getString(3);
+            out.add(h);
+        }
+        c.close(); return out;
+    }
+    /** Conta a pagar (compra) ou a receber (venda a prazo) entrando no fluxo completo. */
+    public long addConta(String tipo, String categoria, String descricao, double valor,
+                         long clienteId, long fornecedorId, String vencimento, String forma) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues v = new ContentValues();
+        v.put("tipo", tipo); v.put("categoria", categoria); v.put("descricao", descricao);
+        v.put("valor", valor); v.put("data", hoje()); v.put("pago", 0); v.put("exemplo", 0);
+        v.put("cliente_id", clienteId); v.put("fornecedor_id", fornecedorId);
+        if (vencimento != null) v.put("vencimento", vencimento);
+        v.put("etapa", "solicitacao"); v.put("forma_pagamento", forma == null ? "" : forma);
+        long id = db.insert("lancamentos", null, v);
+        registrarEtapa(db, id, "solicitacao");
+        return id;
+    }
+    public Lancamento lancamentoPorId(long id) {
+        for (Lancamento l : lancamentos()) if (l.id == id) return l;
+        return null;
+    }
+
+    // ---------- v0.4: pedidos de marketplace ----------
+    public long addPedidoMarket(PedidoMarket pm) {
+        ContentValues v = new ContentValues();
+        v.put("origem", pm.origem); v.put("codigo", pm.codigo);
+        v.put("cliente_nome", pm.clienteNome); v.put("cliente_id", pm.clienteId);
+        v.put("item_nome", pm.itemNome); v.put("qtd", pm.qtd);
+        v.put("total", pm.total); v.put("taxa", pm.taxa);
+        v.put("status", pm.status == null ? "novo" : pm.status);
+        v.put("data", pm.data == null ? hoje() : pm.data);
+        v.put("lancamento_id", pm.lancamentoId); v.put("exemplo", pm.exemplo ? 1 : 0);
+        return getWritableDatabase().insert("pedidos_market", null, v);
+    }
+    public void atualizarPedidoMarket(long id, String status, long clienteId, long lancamentoId) {
+        ContentValues v = new ContentValues();
+        v.put("status", status); v.put("cliente_id", clienteId); v.put("lancamento_id", lancamentoId);
+        getWritableDatabase().update("pedidos_market", v, "id=?", new String[]{String.valueOf(id)});
+    }
+    public List<PedidoMarket> pedidosMarket() {
+        List<PedidoMarket> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("pedidos_market", null, null, null, null, null, "id DESC");
+        while (c.moveToNext()) {
+            PedidoMarket pm = new PedidoMarket();
+            pm.id = c.getLong(0); pm.origem = c.getString(1); pm.codigo = c.getString(2);
+            pm.clienteNome = c.getString(3); pm.clienteId = c.getLong(4);
+            pm.itemNome = c.getString(5); pm.qtd = c.getInt(6);
+            pm.total = c.getDouble(7); pm.taxa = c.getDouble(8);
+            pm.status = c.getString(9); pm.data = c.getString(10);
+            pm.lancamentoId = c.getLong(11); pm.exemplo = c.getInt(12) == 1;
+            out.add(pm);
+        }
+        c.close(); return out;
+    }
+    public PedidoMarket pedidoMarketPorId(long id) {
+        for (PedidoMarket pm : pedidosMarket()) if (pm.id == id) return pm;
+        return null;
+    }
+    public boolean pedidoMarketExiste(String origem, String codigo) {
+        return conta("SELECT COUNT(*) FROM pedidos_market WHERE origem=? AND codigo=?",
+                origem, codigo) > 0;
     }
 }

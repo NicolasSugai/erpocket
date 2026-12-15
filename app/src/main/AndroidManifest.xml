@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.erpocket.app"
-    android:versionCode="3" android:versionName="0.3">
+    android:versionCode="4" android:versionName="0.4">
+    <!-- Avisos locais (v0.4): notificação diária de contas/estoque/prêmios.
+         Sem servidor; se a permissão for negada, fica só a central interna. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="Erpocket"
         android:icon="@drawable/ic_launcher"
@@ -20,5 +24,13 @@
             android:authorities="br.erpocket.app.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- Resumo diário de avisos + reagendamento ao reiniciar o aparelho -->
+        <receiver
+            android:name=".Avisos"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

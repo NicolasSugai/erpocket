@@ -30,7 +30,22 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Preço justo:** essencial gratuito, sem limite de pedidos punindo
   quem cresce.
 
-## Funcionalidades (v0.3)
+## Funcionalidades (v0.4)
+
+- **Clientes completos:** cadastro visível (e na hora da venda), ficha com
+  histórico, total comprado e em aberto
+- **Fidelidade configurável:** a cada N compras, desconto ou brinde na
+  próxima venda — o app conta e avisa
+- **Avisos:** sino com contador, central interna e notificação diária
+  local (contas vencendo, estoque baixo, prêmios, pedidos novos)
+- **A pagar / A receber com etapas:** pedido → anexar nota → conferir →
+  liberar → pago/recebido, com fornecedores e linha do tempo
+- **Pedidos de marketplace:** estrutura pronta e importação manual
+  (formulário ou JSON/CSV) com tratativa completa; conexão automática
+  com Mercado Livre/Shopee via OAuth na próxima fase (nunca senha no app)
+- Botão voltar navega dentro do app; backup formato 2 com anexos de nota
+
+### v0.3
 
 - **Backup:** exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` para a
   pasta que quiser ou compartilhe (WhatsApp, Drive, e-mail) e importe no
@@ -71,8 +86,10 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 
 - **Fase 1 (atual):** MVP local — produtos, clientes, pedidos manuais,
   precificação e financeiro, 100% offline no aparelho.
-- **Fase 2:** nuvem (Supabase) + marketplaces — Mercado Livre primeiro,
-  Shopee depois — sincronizando pedidos, estoque e preços.
+- **Fase 2:** nuvem (Supabase) + marketplaces — Mercado Livre primeiro
+  (OAuth, tokens no servidor), Shopee depois — sincronizando pedidos,
+  estoque e preços. A v0.4 já preparou o modelo de pedido, a tela de
+  tratativa e a importação manual; falta só a sincronização automática.
 - **Fase 3:** nota fiscal via provedor, pagamentos Pix/cartão, calendário
   fiscal (DAS/DASN) e reserva automática de imposto.
 
