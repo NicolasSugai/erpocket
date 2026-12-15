@@ -69,13 +69,15 @@ public class Avisos extends BroadcastReceiver {
         int vencendo = 0, estoque = 0, premio = 0, pedidos = 0, liberacao = 0;
         for (Db.Lancamento l : db.lancamentos()) {
             if (l.pago) continue;
-            if ("receita".equals(l.tipo) && l.vencimento != null
-                    && l.vencimento.compareTo(hoje) <= 0) vencendo++;
+            if (l.vencimento != null && l.vencimento.compareTo(hoje) <= 0) vencendo++;
             if ("verificacao".equals(l.etapa)) liberacao++;
         }
         for (Db.Produto p : db.produtosAtivos())
             if (!p.servico() && p.estoque <= 5) estoque++;
-        if (prefs.getBoolean("promo_ativa", false)) {
+        String validadePromo = prefs.getString("promo_validade", "");
+        boolean promoValida = prefs.getBoolean("promo_ativa", false)
+                && (validadePromo.isEmpty() || validadePromo.compareTo(hoje) >= 0);
+        if (promoValida) {
             int n = Math.max(1, prefs.getInt("promo_n", 10));
             for (Db.Cliente c : db.clientes()) {
                 int feitas = db.comprasCliente(c.id) - db.resgatesCliente(c.id) * n;
@@ -108,7 +110,7 @@ public class Avisos extends BroadcastReceiver {
             if (total == 0) return;
 
             StringBuilder texto = new StringBuilder();
-            if (c[0] > 0) texto.append(c[0]).append(" a receber vencendo/atrasado. ");
+            if (c[0] > 0) texto.append(c[0]).append(" conta(s) vencendo/atrasada(s). ");
             if (c[4] > 0) texto.append(c[4]).append(" aguardando liberação. ");
             if (c[3] > 0) texto.append(c[3]).append(" pedido(s) novo(s). ");
             if (c[2] > 0) texto.append(c[2]).append(" cliente(s) com prêmio. ");

@@ -30,7 +30,16 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Preço justo:** essencial gratuito, sem limite de pedidos punindo
   quem cresce.
 
-## Funcionalidades (v0.5)
+## Funcionalidades (v0.6)
+
+- **Clientes no Catálogo:** aba Itens/Clientes com busca, cadastro e
+  edição sem sair da tela; formulário com **CPF/CNPJ** (máscara e
+  validação gentil), **número** (WhatsApp) e **e-mail**, ficha com
+  ações rápidas. Só o nome é obrigatório no cadastro rápido
+- Auditoria visual e funcional completa antes da entrega (correções de
+  validação, avisos, contraste e alvos de toque)
+
+### v0.5
 
 - **Cadastro de cliente que funciona:** rápido (nome + WhatsApp com
   máscara, resto opcional), erro na tela sem perder o digitado e busca

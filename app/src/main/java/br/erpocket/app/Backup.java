@@ -14,13 +14,14 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 4 (v0.6): tudo do formato 3 + e-mail do cliente.
  * Formato 3 (v0.5): tudo do formato 2 + item arquivado, itens do pedido
  * (vários itens por pedido) e grupo de compra da fidelidade.
  * Formato 2 (v0.4): tudo do formato 1 + fornecedores, etapas do fluxo de
  * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
  * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
  * por arquivo; acima disso vai só o nome, e o resumo avisa).
- * A leitura aceita os formatos 1, 2 e 3.
+ * A leitura aceita os formatos 1, 2, 3 e 4.
  *
  * Formato 1 (v0.3):
  * {
@@ -35,8 +36,8 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 3;
-    public static final String VERSAO_APP = "0.5";
+    public static final int FORMATO = 4;
+    public static final String VERSAO_APP = "0.6";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -91,7 +92,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 4);
+        raiz.put("schema", 5);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -128,6 +129,7 @@ public class Backup {
             JSONObject o = new JSONObject();
             o.put("id", c.id); o.put("nome", nulo(c.nome));
             o.put("telefone", nulo(c.telefone)); o.put("documento", nulo(c.documento));
+            o.put("email", nulo(c.email));
             o.put("endereco", nulo(c.endereco)); o.put("observacoes", nulo(c.observacoes));
             o.put("exemplo", c.exemplo);
             clientes.put(o);
@@ -279,6 +281,7 @@ public class Backup {
                 c.nome = textoObrigatorio(o, "nome");
                 c.telefone = o.optString("telefone", "");
                 c.documento = o.optString("documento", "");
+                c.email = o.optString("email", "");
                 c.endereco = o.optString("endereco", "");
                 c.observacoes = o.optString("observacoes", "");
                 c.exemplo = o.optBoolean("exemplo", false);
@@ -303,7 +306,8 @@ public class Backup {
                 String etapa = o.optString("etapa", "");
                 l.etapa = etapa.isEmpty() ? (l.pago ? "concluido" : "solicitacao") : etapa;
                 l.formaPagamento = o.optString("forma_pagamento", "");
-                l.anexoNome = o.optString("anexo_nome", "");
+                l.anexoNome = o.optString("anexo_nome", "")
+                        .replaceAll("[^A-Za-z0-9._-]", "_");
                 String b64 = o.optString("anexo_base64", "");
                 if (!l.anexoNome.isEmpty() && !b64.isEmpty())
                     d.anexos.put(l.anexoNome, b64);

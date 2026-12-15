@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.6.0] - 2026-12-15
+
+Clientes no Catálogo + auditoria completa antes da entrega:
+
+- **Aba Clientes dentro do Catálogo** (segmented Itens/Clientes): lista
+  com busca por nome, CPF/CNPJ, número ou e-mail, botão
+  "+ Cadastrar cliente" e edição tocando no cliente (mesma ficha e mesmo
+  formulário da Gestão de clientes, que continua cuidando das contas)
+- **CPF, número e e-mail no cadastro**: campos visíveis no formulário
+  principal, máscara de CPF que vira CNPJ, validação de dígitos
+  verificadores e de formato de e-mail com aviso gentil (salvar de novo
+  confirma, sem travar cadastro rápido — só o nome é obrigatório).
+  Ficha mostra CPF/CNPJ, número e e-mail com ações rápidas de WhatsApp
+  e e-mail. Banco v5 (coluna `email`), backup formato 4; formatos
+  1–3 continuam importáveis
+- **Auditoria visual e funcional** de todas as telas/fluxos, com
+  correções: formulários de gasto/conta/fornecedor/colar pedidos/meta
+  não fecham mais perdendo o digitado em caso de erro; venda acima do
+  estoque e quantidade inválida avisam antes; item sem preço não salva;
+  avisos de contas a pagar vencendo (antes só a receber); prêmio de
+  promoção vencida não gera aviso; valores em formato 1.234,56 lidos
+  certo em todos os campos; data inválida (31/02) recusada; desconto de
+  fidelidade validado; apagar exemplos não deixa vínculo quebrado;
+  importar backup limpa anexos antigos; Meu dinheiro mostra os 50
+  lançamentos recentes; contraste de textos pequenos e alvos de toque
+  de 48dp em seletores/caixas de seleção
+
 ## [0.5.0] - 2026-12-15
 
 Correções do teste no aparelho + cadastros de verdade:

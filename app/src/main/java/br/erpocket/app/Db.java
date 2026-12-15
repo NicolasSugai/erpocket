@@ -24,7 +24,7 @@ public class Db extends SQLiteOpenHelper {
     }
     public static class Cliente {
         public long id; public String nome, telefone, documento; public boolean exemplo;
-        public String endereco = "", observacoes = "";
+        public String email = "", endereco = "", observacoes = "";
     }
     public static class Fornecedor {
         public long id; public String nome, contato, documento; public boolean exemplo;
@@ -64,11 +64,11 @@ public class Db extends SQLiteOpenHelper {
     /** Id do lançamento criado na última venda (para vincular pedido de marketplace). */
     public long ultimoLancamentoId = 0;
 
-    public Db(Context ctx) { super(ctx, "erpocket.db", null, 4); }
+    public Db(Context ctx) { super(ctx, "erpocket.db", null, 5); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto', arquivado INTEGER DEFAULT 0)");
-        db.execSQL("CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, documento TEXT, exemplo INTEGER DEFAULT 0, endereco TEXT DEFAULT '', observacoes TEXT DEFAULT '')");
+        db.execSQL("CREATE TABLE clientes(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, documento TEXT, exemplo INTEGER DEFAULT 0, endereco TEXT DEFAULT '', observacoes TEXT DEFAULT '', email TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE lancamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, categoria TEXT, descricao TEXT, valor REAL, data TEXT, pago INTEGER DEFAULT 1, exemplo INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, vencimento TEXT, fornecedor_id INTEGER DEFAULT 0, etapa TEXT DEFAULT 'solicitacao', forma_pagamento TEXT DEFAULT '', anexo_nome TEXT DEFAULT '')");
         db.execSQL("CREATE TABLE pedidos(id INTEGER PRIMARY KEY AUTOINCREMENT, produto_id INTEGER, cliente_id INTEGER, qtd INTEGER, total REAL, data TEXT, exemplo INTEGER DEFAULT 0, grupo TEXT DEFAULT '')");
         criarTabelasV3(db);
@@ -103,6 +103,10 @@ public class Db extends SQLiteOpenHelper {
             addColuna(db, "produtos", "arquivado", "INTEGER DEFAULT 0");
             addColuna(db, "pedidos_market", "itens", "TEXT DEFAULT ''");
             addColuna(db, "pedidos", "grupo", "TEXT DEFAULT ''");
+        }
+        if (o < 5) {
+            // v0.6: e-mail do cliente
+            addColuna(db, "clientes", "email", "TEXT DEFAULT ''");
         }
     }
     private void addColuna(SQLiteDatabase db, String tabela, String coluna, String tipo) {
@@ -149,6 +153,9 @@ public class Db extends SQLiteOpenHelper {
         addProduto(db, "Estampa sob encomenda", 15.0, 45.0, 0, "servico", true);
         long maria = addCliente(db, "Maria Silva", "(11) 98765-4321", "", true);
         addCliente(db, "João Santos", "(11) 91234-5678", "", true);
+        ContentValues em = new ContentValues();
+        em.put("email", "maria@exemplo.com");
+        db.update("clientes", em, "id=?", new String[]{String.valueOf(maria)});
         addLanc(db, "receita", "Vendas", "Venda camiseta", 79.80, diasAtras(2), true, 0, null, true);
         addLanc(db, "receita", "Vendas", "Venda caneca", 24.90, hoje(), true, 0, null, true);
         addLanc(db, "despesa", "Fornecedor", "Compra de camisetas", 180.0, diasAtras(5), true, 0, null, true);
@@ -158,6 +165,15 @@ public class Db extends SQLiteOpenHelper {
 
     public void apagarExemplos() {
         SQLiteDatabase db = getWritableDatabase();
+        // histórico do usuário vinculado a exemplo fica, só perde o vínculo
+        db.execSQL("UPDATE lancamentos SET cliente_id=0 WHERE exemplo=0 AND cliente_id IN"
+                + " (SELECT id FROM clientes WHERE exemplo=1)");
+        db.execSQL("UPDATE pedidos SET cliente_id=0 WHERE exemplo=0 AND cliente_id IN"
+                + " (SELECT id FROM clientes WHERE exemplo=1)");
+        db.execSQL("UPDATE pedidos SET produto_id=0 WHERE exemplo=0 AND produto_id IN"
+                + " (SELECT id FROM produtos WHERE exemplo=1)");
+        db.execSQL("DELETE FROM fidelidade_resgates WHERE cliente_id IN"
+                + " (SELECT id FROM clientes WHERE exemplo=1)");
         db.delete("produtos", "exemplo=1", null);
         db.delete("clientes", "exemplo=1", null);
         db.delete("lancamentos", "exemplo=1", null);
@@ -243,6 +259,12 @@ public class Db extends SQLiteOpenHelper {
             if (p.nome != null && p.nome.trim().equalsIgnoreCase(nome.trim())) return p;
         return null;
     }
+    /** Inclui arquivados (lançamento com nome de item arquivado reativa em vez de duplicar). */
+    public Produto produtoPorNomeQualquer(String nome) {
+        for (Produto p : produtos())
+            if (p.nome != null && p.nome.trim().equalsIgnoreCase(nome.trim())) return p;
+        return null;
+    }
     public List<Cliente> clientes() {
         List<Cliente> out = new ArrayList<>();
         Cursor c = getReadableDatabase().query("clientes", null, null, null, null, null, "nome");
@@ -257,6 +279,8 @@ public class Db extends SQLiteOpenHelper {
             if (ei >= 0 && !c.isNull(ei)) cl.endereco = c.getString(ei);
             int oi = c.getColumnIndex("observacoes");
             if (oi >= 0 && !c.isNull(oi)) cl.observacoes = c.getString(oi);
+            int emi = c.getColumnIndex("email");
+            if (emi >= 0 && !c.isNull(emi)) cl.email = c.getString(emi);
             out.add(cl);
         }
         c.close(); return out;
@@ -350,6 +374,7 @@ public class Db extends SQLiteOpenHelper {
                 if (cl.id > 0) v.put("id", cl.id);
                 v.put("nome", cl.nome); v.put("telefone", cl.telefone);
                 v.put("documento", cl.documento); v.put("exemplo", cl.exemplo ? 1 : 0);
+                v.put("email", cl.email == null ? "" : cl.email);
                 v.put("endereco", cl.endereco == null ? "" : cl.endereco);
                 v.put("observacoes", cl.observacoes == null ? "" : cl.observacoes);
                 db.insertOrThrow("clientes", null, v);
@@ -521,14 +546,25 @@ public class Db extends SQLiteOpenHelper {
 
     // ---------- v0.4: clientes completos ----------
     public long addCliente(String nome, String tel, String doc, String endereco, String obs) {
+        return addCliente(nome, tel, doc, "", endereco, obs);
+    }
+    public long addCliente(String nome, String tel, String doc, String email,
+                           String endereco, String obs) {
         ContentValues v = new ContentValues();
         v.put("nome", nome); v.put("telefone", tel); v.put("documento", doc);
+        v.put("email", email == null ? "" : email);
         v.put("endereco", endereco); v.put("observacoes", obs); v.put("exemplo", 0);
         return getWritableDatabase().insert("clientes", null, v);
     }
     public void atualizarCliente(long id, String nome, String tel, String doc, String endereco, String obs) {
+        Cliente atual = clientePorId(id);
+        atualizarCliente(id, nome, tel, doc, atual == null ? "" : atual.email, endereco, obs);
+    }
+    public void atualizarCliente(long id, String nome, String tel, String doc, String email,
+                                 String endereco, String obs) {
         ContentValues v = new ContentValues();
         v.put("nome", nome); v.put("telefone", tel); v.put("documento", doc);
+        v.put("email", email == null ? "" : email);
         v.put("endereco", endereco); v.put("observacoes", obs);
         getWritableDatabase().update("clientes", v, "id=?", new String[]{String.valueOf(id)});
     }

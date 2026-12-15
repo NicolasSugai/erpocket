@@ -57,7 +57,9 @@ public class Marketplace {
     public static List<Db.PedidoMarket> lerColado(String texto, String origemPadrao) {
         List<Db.PedidoMarket> out = new ArrayList<>();
         String t = texto == null ? "" : texto.trim();
-        if (t.isEmpty()) return out;
+        if (t.isEmpty())
+            throw new IllegalArgumentException(
+                    "Cole o JSON do pedido ou linhas no formato codigo;cliente;item;qtd;total;taxa.");
         if (t.startsWith("{") || t.startsWith("[")) {
             try {
                 JSONArray lista = t.startsWith("[") ? new JSONArray(t)
@@ -77,11 +79,17 @@ public class Marketplace {
                     pm.data = Db.hoje();
                     if (!pm.codigo.isEmpty() && pm.total > 0) out.add(pm);
                 }
+            } catch (IllegalArgumentException e) {
+                throw e;
             } catch (Exception e) {
                 throw new IllegalArgumentException(
                         "Não entendi esse texto. Cole o JSON do pedido ou linhas "
                         + "no formato codigo;cliente;item;qtd;total;taxa.");
             }
+            if (out.isEmpty())
+                throw new IllegalArgumentException(
+                        "Nenhum pedido válido nesse texto (precisa de código e total "
+                        + "maior que zero). Nada foi importado.");
             return out;
         }
         for (String linha : t.split("\n")) {
@@ -103,11 +111,18 @@ public class Marketplace {
             pm.data = Db.hoje();
             if (!pm.codigo.isEmpty() && pm.total > 0) out.add(pm);
         }
+        if (out.isEmpty())
+            throw new IllegalArgumentException(
+                    "Nenhum pedido válido nesse texto (precisa de código e total "
+                    + "maior que zero). Nada foi importado.");
         return out;
     }
 
     private static double numero(String s) {
-        try { return Double.parseDouble(s.trim().replace("R$", "").replace(",", ".")); }
-        catch (Exception e) { return 0; }
+        try {
+            String t = s.trim().replace("R$", "").replace(" ", "");
+            if (t.contains(",")) t = t.replace(".", "").replace(",", ".");
+            return Double.parseDouble(t);
+        } catch (Exception e) { return 0; }
     }
 }

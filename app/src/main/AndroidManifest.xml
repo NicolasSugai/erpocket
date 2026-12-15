@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.erpocket.app"
-    android:versionCode="5" android:versionName="0.5">
+    android:versionCode="6" android:versionName="0.6">
     <!-- Avisos locais (v0.4): notificação diária de contas/estoque/prêmios.
          Sem servidor; se a permissão for negada, fica só a central interna. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

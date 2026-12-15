@@ -59,10 +59,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Erpocket v0.5 — design "Warm Clarity" (Google Stitch).
- * v0.5: cadastro de cliente corrigido (erro na tela, sem sumir da lista),
- * editar/arquivar/excluir item, pedido com vários itens, busca de cliente
- * ao vender e reset de fábrica nas Configurações.
+ * Erpocket v0.6 — design "Warm Clarity" (Google Stitch).
+ * v0.6: clientes também dentro do Catálogo (aba Itens/Clientes) com
+ * CPF/CNPJ, número e e-mail no cadastro; auditoria visual e funcional
+ * completa (validações sem perder formulário, avisos de a pagar,
+ * contraste de textos pequenos).
  * Relatórios, Lançamento Rápido, Catálogo, Gestão de Clientes (ficha,
  * fidelidade), Avisos, Contas a pagar/receber com etapas (pedido ->
  * nota -> conferir -> liberar -> pago), Pedidos de marketplace
@@ -83,6 +84,9 @@ public class MainActivity extends Activity {
     private String filtroRetorno = "todos"; // todos | produto | servico
     private String filtroCatalogo = "todos";
     private String buscaCatalogo = "";
+    private String abaCatalogo = "itens"; // itens | clientes
+    private String buscaClientesCatalogo = "";
+    private String clienteFichaOrigem = "clientes"; // de onde a ficha foi aberta
     private String filtroClientes = "todos"; // todos | aberto | emdia
     private String buscaClientes = "";
     private String tipoLanc = "produto";    // produto | servico | despesa
@@ -284,7 +288,7 @@ public class MainActivity extends Activity {
     private LinearLayout montarNav() {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(Color.WHITE);
+        nav.setBackgroundColor(SURFACE);
         nav.setPadding(dp(12), dp(8), dp(12), dp(10));
         nav.setElevation(dp(6));
 
@@ -459,8 +463,7 @@ public class MainActivity extends Activity {
         return e;
     }
     private double lerNumero(EditText e) {
-        try { return Double.parseDouble(e.getText().toString().trim().replace(",", ".")); }
-        catch (Exception ex) { return 0; }
+        return parseNum(e.getText().toString());
     }
     private double parseNum(String s) {
         try {
@@ -489,6 +492,77 @@ public class MainActivity extends Activity {
                 formatando = false;
             }
         });
+    }
+    /** Máscara de CPF (000.000.000-00) que vira CNPJ (00.000.000/0000-00) ao passar de 11 dígitos. */
+    private void mascaraDocumento(EditText e) {
+        e.addTextChangedListener(new TextWatcher() {
+            private boolean formatando;
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                if (formatando) return;
+                String f = formatarDocumento(s.toString());
+                formatando = true;
+                e.setText(f);
+                e.setSelection(f.length());
+                formatando = false;
+            }
+        });
+    }
+    private String formatarDocumento(String texto) {
+        String d = texto == null ? "" : texto.replaceAll("\\D", "");
+        if (d.length() > 14) d = d.substring(0, 14);
+        if (d.length() <= 11) { // CPF
+            StringBuilder f = new StringBuilder();
+            f.append(d.substring(0, Math.min(3, d.length())));
+            if (d.length() > 3) f.append(".").append(d.substring(3, Math.min(6, d.length())));
+            if (d.length() > 6) f.append(".").append(d.substring(6, Math.min(9, d.length())));
+            if (d.length() > 9) f.append("-").append(d.substring(9));
+            return f.toString();
+        }
+        // CNPJ
+        StringBuilder f = new StringBuilder();
+        f.append(d.substring(0, 2)).append(".").append(d.substring(2, Math.min(5, d.length())));
+        if (d.length() > 5) f.append(".").append(d.substring(5, Math.min(8, d.length())));
+        if (d.length() > 8) f.append("/").append(d.substring(8, Math.min(12, d.length())));
+        if (d.length() > 12) f.append("-").append(d.substring(12));
+        return f.toString();
+    }
+    /** CPF/CNPJ com dígitos verificadores corretos? (vazio não chama aqui) */
+    private boolean documentoValido(String texto) {
+        String d = texto == null ? "" : texto.replaceAll("\\D", "");
+        if (d.length() == 11) return digitosCpfOk(d);
+        if (d.length() == 14) return digitosCnpjOk(d);
+        return false;
+    }
+    private boolean digitosCpfOk(String d) {
+        if (d.matches("(\\d)\\1{10}")) return false;
+        for (int t = 9; t <= 10; t++) {
+            int soma = 0;
+            for (int i = 0; i < t; i++) soma += (d.charAt(i) - '0') * (t + 1 - i);
+            int resto = (soma * 10) % 11;
+            if (resto == 10) resto = 0;
+            if (resto != d.charAt(t) - '0') return false;
+        }
+        return true;
+    }
+    private boolean digitosCnpjOk(String d) {
+        if (d.matches("(\\d)\\1{13}")) return false;
+        int[] pesos1 = {5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2};
+        int[] pesos2 = {6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2};
+        for (int t = 0; t < 2; t++) {
+            int[] pesos = t == 0 ? pesos1 : pesos2;
+            int soma = 0;
+            for (int i = 0; i < pesos.length; i++) soma += (d.charAt(i) - '0') * pesos[i];
+            int resto = soma % 11;
+            int digito = resto < 2 ? 0 : 11 - resto;
+            if (digito != d.charAt(12 + t) - '0') return false;
+        }
+        return true;
+    }
+    private boolean emailValido(String email) {
+        return email != null && email.matches(
+                "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     }
     /** Máscara de moeda: digita só números, vira 1.234,56. */
     private void mascaraMoeda(EditText e) {
@@ -534,7 +608,7 @@ public class MainActivity extends Activity {
         LinearLayout topo = linha();
         TextView logo = texto("▦", 22, true, Color.WHITE);
         logo.setGravity(Gravity.CENTER);
-        logo.setBackground(rounded(ON_PRIMARY_CONTAINER, 12, 0, 0));
+        logo.setBackground(rounded(PRIMARY, 12, 0, 0));
         logo.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         topo.addView(logo);
         LinearLayout nomes = new LinearLayout(this);
@@ -647,7 +721,7 @@ public class MainActivity extends Activity {
         LinearLayout heroi = card(PRIMARY, 20);
         heroi.setPadding(dp(20), dp(18), dp(20), dp(18));
         LinearLayout linhaTopo = linha();
-        linhaTopo.addView(texto("Seu lucro livre", 15, true, PRIMARY_CONTAINER),
+        linhaTopo.addView(texto("Seu lucro livre", 15, true, MENTA_CLARA),
                 new LinearLayout.LayoutParams(0, -2, 1));
         String variacao;
         if (lucroAnt == 0) variacao = lucro > 0 ? "▲ novo" : "—";
@@ -674,7 +748,7 @@ public class MainActivity extends Activity {
             contagem.start();
         }
         heroi.addView(texto(periodo == 0 ? "hoje" : periodo == 1 ? "nos últimos 7 dias" : "este mês",
-                13, false, PRIMARY_CONTAINER));
+                13, false, MENTA_CLARA));
         heroi.addView(espaco(10));
 
         double meta = prefs().getFloat("meta_mes", 3000f);
@@ -703,7 +777,7 @@ public class MainActivity extends Activity {
         heroi.addView(texto(falta > 0
                         ? "Faltam " + brl(falta) + " para bater sua meta com folga."
                         : "Meta batida! O que vier agora é folga. 🎉",
-                13, false, PRIMARY_CONTAINER));
+                13, false, MENTA_CLARA));
         heroi.setForeground(ripple(20));
         heroi.setOnClickListener(v -> dialogoMeta(meta));
         content.addView(heroi);
@@ -819,7 +893,7 @@ public class MainActivity extends Activity {
         v.setAutoSizeTextTypeUniformWithConfiguration(14, 20, 1,
                 android.util.TypedValue.COMPLEX_UNIT_SP);
         c.addView(v);
-        c.addView(textoUmaLinha(sub, 12, false, OUTLINE));
+        c.addView(textoUmaLinha(sub, 12, false, ON_SURFACE_VARIANT));
         if (acao != null) { c.setForeground(ripple(18)); c.setOnClickListener(acao); }
         return c;
     }
@@ -843,7 +917,7 @@ public class MainActivity extends Activity {
         valores.setGravity(Gravity.END);
         int q = db.qtdVendida(p.id);
         TextView v1 = texto(brl(retorno(p)), 15, true, PRIMARY); v1.setGravity(Gravity.END);
-        TextView v2 = texto(q > 0 ? q + " vendidos" : "lucro/venda", 12, false, OUTLINE);
+        TextView v2 = texto(q > 0 ? q + " vendidos" : "lucro/venda", 12, false, ON_SURFACE_VARIANT);
         v2.setGravity(Gravity.END);
         valores.addView(v1); valores.addView(v2);
         l.addView(valores);
@@ -858,16 +932,27 @@ public class MainActivity extends Activity {
         form.setPadding(dp(20), dp(8), dp(20), 0);
         form.addView(texto("Quanto você quer lucrar por mês?", 14, false, ON_SURFACE_VARIANT));
         form.addView(campoMeta);
-        new AlertDialog.Builder(this)
+        TextView erroMeta = erroForm();
+        form.addView(erroMeta);
+        AlertDialog dlgMeta = new AlertDialog.Builder(this)
                 .setTitle("Meta do mês")
                 .setView(form)
-                .setPositiveButton("Salvar", (d, w) -> {
-                    double m = lerNumero(campoMeta);
-                    if (m > 0) prefs().edit().putFloat("meta_mes", (float) m).apply();
-                    mostrar(telaAtual);
-                })
+                .setPositiveButton("Salvar", null)
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+        dlgMeta.setOnShowListener(d -> dlgMeta.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double m = lerNumero(campoMeta);
+                    if (m <= 0) {
+                        mostrarErro(erroMeta, "Informe um valor maior que zero.");
+                        campoMeta.requestFocus();
+                        return;
+                    }
+                    prefs().edit().putFloat("meta_mes", (float) m).apply();
+                    dlgMeta.dismiss();
+                    mostrar(telaAtual);
+                }));
+        dlgMeta.show();
     }
     private void confirmarApagarExemplos() {
         new AlertDialog.Builder(this)
@@ -985,6 +1070,7 @@ public class MainActivity extends Activity {
                     fidContainer.addView(texto("✦ " + prog, 13, true, SECONDARY));
                     if (premioDisponivel(lancClienteSel)) {
                         CheckBox aplicar = new CheckBox(this);
+                        aplicar.setMinimumHeight(dp(48));
                         aplicar.setText("Aplicar prêmio nesta venda: " + promoDescricao());
                         aplicar.setChecked(lancAplicarPremio);
                         aplicar.setOnCheckedChangeListener(
@@ -1038,7 +1124,8 @@ public class MainActivity extends Activity {
         } else {
             double p = preco == null ? 0 : lerNumero(preco);
             if (p <= 0) { aviso("Informe o preço de venda (ou aplique a sugestão)"); return; }
-            Db.Produto item = db.produtoPorNome(n);
+            Db.Produto item = db.produtoPorNomeQualquer(n);
+            if (item != null && item.arquivado) db.arquivarProduto(item.id, false);
             if (item == null) {
                 long id = db.addProduto(n, c, p, 0, tipoLanc);
                 item = db.produtoPorNome(n);
@@ -1097,7 +1184,7 @@ public class MainActivity extends Activity {
         sel.aoMudar = aoMudar;
         sel.view = new LinearLayout(this);
         sel.view.setOrientation(LinearLayout.VERTICAL);
-        sel.busca = campo("Buscar cliente pelo nome… (opcional)", false);
+        sel.busca = campo("Buscar cliente: nome, CPF, número ou e-mail…", false);
         sel.busca.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         sel.view.addView(sel.busca);
@@ -1124,8 +1211,7 @@ public class MainActivity extends Activity {
             int mostrados = 0;
             for (Db.Cliente cl : db.clientes()) {
                 if (mostrados >= 5) break;
-                if (cl.nome == null
-                        || !cl.nome.toLowerCase(Locale.ROOT).contains(termo)) continue;
+                if (!clienteCombinaBusca(cl, termo)) continue;
                 mostrados++;
                 TextView opcao = texto("👤 " + cl.nome
                         + (cl.telefone != null && !cl.telefone.isEmpty()
@@ -1240,10 +1326,9 @@ public class MainActivity extends Activity {
             boolean aberto = cc.aberto > 0;
             if (filtroClientes.equals("aberto") && !aberto) continue;
             if (filtroClientes.equals("emdia") && aberto) continue;
-            if (!termo.isEmpty()) {
-                String alvo = (cc.cliente.nome + " " + (cc.item == null ? "" : cc.item)).toLowerCase(Locale.ROOT);
-                if (!alvo.contains(termo)) continue;
-            }
+            if (!termo.isEmpty() && !clienteCombinaBusca(cc.cliente, termo)
+                    && (cc.item == null
+                            || !cc.item.toLowerCase(Locale.ROOT).contains(termo))) continue;
             mostrados++;
             lista.addView(cardCliente(cc));
         }
@@ -1267,6 +1352,29 @@ public class MainActivity extends Activity {
             lista.addView(texto("Nenhum cliente aqui. Toque em + Novo para cadastrar.",
                     14, false, ON_SURFACE_VARIANT));
     }
+    /** Busca de cliente por nome, CPF/CNPJ, número ou e-mail. */
+    private boolean clienteCombinaBusca(Db.Cliente cl, String termo) {
+        if (termo == null || termo.isEmpty()) return true;
+        String t = termo.trim().toLowerCase(Locale.ROOT);
+        String alvo = ((cl.nome == null ? "" : cl.nome) + " "
+                + (cl.email == null ? "" : cl.email)).toLowerCase(Locale.ROOT);
+        if (alvo.contains(t)) return true;
+        String digitosTermo = t.replaceAll("\\D", "");
+        if (digitosTermo.length() >= 3) {
+            String doc = cl.documento == null ? "" : cl.documento.replaceAll("\\D", "");
+            String tel = cl.telefone == null ? "" : cl.telefone.replaceAll("\\D", "");
+            if (doc.contains(digitosTermo) || tel.contains(digitosTermo)) return true;
+        }
+        return false;
+    }
+    private void abrirEmail(String email) {
+        try {
+            startActivity(new Intent(Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:" + email.trim())));
+        } catch (Exception e) {
+            aviso("Não achei um app de e-mail neste aparelho.");
+        }
+    }
     private View cardCliente(ContaCliente cc) {
         LinearLayout c = card(SURFACE, 18);
         LinearLayout l = linha();
@@ -1279,8 +1387,25 @@ public class MainActivity extends Activity {
         textos.setOrientation(LinearLayout.VERTICAL);
         textos.setPadding(dp(12), 0, 0, 0);
         textos.addView(textoUmaLinha(cc.cliente.nome, 16, true, ON_SURFACE));
-        String detalhe = cc.item != null ? cc.item
-                : (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty() ? cc.cliente.telefone : "Sem pendências");
+        String detalhe;
+        if ("catalogo".equals(telaAtual)) {
+            StringBuilder contato = new StringBuilder();
+            if (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty())
+                contato.append(cc.cliente.telefone);
+            if (cc.cliente.email != null && !cc.cliente.email.isEmpty()) {
+                if (contato.length() > 0) contato.append(" • ");
+                contato.append(cc.cliente.email);
+            }
+            if (cc.cliente.documento != null && !cc.cliente.documento.isEmpty()) {
+                if (contato.length() > 0) contato.append(" • ");
+                contato.append(cc.cliente.documento);
+            }
+            detalhe = contato.length() > 0 ? contato.toString() : "Sem contato ainda — toque em Editar";
+        } else {
+            detalhe = cc.item != null ? cc.item
+                    : (cc.cliente.telefone != null && !cc.cliente.telefone.isEmpty()
+                            ? cc.cliente.telefone : "Sem pendências");
+        }
         textos.addView(textoUmaLinha(detalhe, 12, false, ON_SURFACE_VARIANT));
         l.addView(textos, new LinearLayout.LayoutParams(0, -2, 1));
         if (cc.aberto > 0) {
@@ -1317,17 +1442,35 @@ public class MainActivity extends Activity {
             rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
                 db.darBaixaCliente(cc.cliente.id);
                 aviso("Recebido de " + cc.cliente.nome + "! ✓");
-                mostrar("clientes");
+                mostrar(telaAtual);
             }));
         }
         c.addView(rodape);
+        if ("catalogo".equals(telaAtual)) {
+            c.addView(espaco(8));
+            LinearLayout acoesCatalogo = linha();
+            acoesCatalogo.addView(pill("✎ Editar cliente", SURFACE, PRIMARY,
+                    v -> dialogoCliente(cc.cliente, null)));
+            if (cc.cliente.email != null && !cc.cliente.email.isEmpty()) {
+                View espEmail = espaco(0);
+                espEmail.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+                acoesCatalogo.addView(espEmail);
+                acoesCatalogo.addView(pill("E-mail", SURFACE, PRIMARY,
+                        v -> abrirEmail(cc.cliente.email)));
+            }
+            c.addView(rolavel(acoesCatalogo));
+        }
         String prog = textoProgressoFidelidade(cc.cliente.id);
         if (prog != null) {
             c.addView(espaco(6));
             c.addView(texto("✦ " + prog, 13, true, SECONDARY));
         }
         c.setForeground(ripple(18));
-        c.setOnClickListener(v -> { clienteFichaId = cc.cliente.id; mostrar("cliente_ficha"); });
+        c.setOnClickListener(v -> {
+            clienteFichaId = cc.cliente.id;
+            clienteFichaOrigem = telaAtual;
+            mostrar("cliente_ficha");
+        });
         return c;
     }
     private String iniciais(String nome) {
@@ -1356,27 +1499,42 @@ public class MainActivity extends Activity {
         }
     }
     /**
-     * Cadastro de cliente: rápido (nome + WhatsApp) com "mais dados"
-     * opcional. Só o nome é obrigatório. Erro aparece na tela e o
-     * formulário NÃO fecha perdendo o que foi digitado (bug da v0.4).
+     * Cadastro de cliente (mesmo formulário na Gestão, no Catálogo e nos
+     * fluxos de venda/pedido): nome, CPF/CNPJ, número (WhatsApp) e e-mail
+     * visíveis no formulário principal; endereço/observações em "mais
+     * dados". Só o nome é obrigatório — CPF/e-mail inválidos avisam e
+     * deixam salvar tocando de novo, pra não travar cadastro rápido.
+     * Erro aparece na tela e o formulário NÃO fecha perdendo o digitado.
      */
     private void dialogoCliente(Db.Cliente existente, java.util.function.LongConsumer aoSalvar) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
-        EditText nome = campo("Nome do cliente *", false);
+        form.addView(texto("Nome *", 13, true, ON_SURFACE_VARIANT));
+        EditText nome = campo("Nome do cliente", false);
         nome.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        EditText tel = campo("WhatsApp (opcional)", false);
+        form.addView(nome);
+        form.addView(texto("CPF ou CNPJ", 13, true, ON_SURFACE_VARIANT));
+        EditText doc = campo("000.000.000-00", false);
+        doc.setInputType(InputType.TYPE_CLASS_NUMBER);
+        mascaraDocumento(doc);
+        form.addView(doc);
+        form.addView(texto("Número (WhatsApp)", 13, true, ON_SURFACE_VARIANT));
+        EditText tel = campo("(11) 98765-4321", false);
         tel.setInputType(InputType.TYPE_CLASS_PHONE);
         mascaraWhatsApp(tel);
+        form.addView(tel);
+        form.addView(texto("E-mail", 13, true, ON_SURFACE_VARIANT));
+        EditText email = campo("cliente@email.com", false);
+        email.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        form.addView(email);
         LinearLayout maisDados = new LinearLayout(this);
         maisDados.setOrientation(LinearLayout.VERTICAL);
         maisDados.setVisibility(existente == null ? View.GONE : View.VISIBLE);
-        EditText doc = campo("CPF ou CNPJ (opcional)", false);
-        doc.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText endereco = campo("Endereço (opcional)", false);
         EditText obs = campo("Observações (opcional)", false);
-        maisDados.addView(doc); maisDados.addView(endereco); maisDados.addView(obs);
+        maisDados.addView(endereco); maisDados.addView(obs);
         TextView alternar = pill(existente == null ? "＋ Mais dados (opcional)" : "－ Menos dados",
                 SURFACE, PRIMARY, null);
         alternar.setOnClickListener(v -> {
@@ -1386,13 +1544,13 @@ public class MainActivity extends Activity {
         });
         if (existente != null) {
             nome.setText(existente.nome);
+            doc.setText(formatarDocumento(existente.documento == null ? "" : existente.documento));
             tel.setText(existente.telefone);
-            doc.setText(existente.documento);
+            email.setText(existente.email);
             endereco.setText(existente.endereco);
             obs.setText(existente.observacoes);
         }
         TextView erro = erroForm();
-        form.addView(nome); form.addView(tel);
         LinearLayout lbAlt = linha();
         lbAlt.addView(alternar);
         form.addView(lbAlt);
@@ -1401,6 +1559,10 @@ public class MainActivity extends Activity {
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
         final boolean[] confirmouDuplicado = {false};
+        final boolean[] confirmouAvisos = {false};
+        // se corrigir o campo depois do aviso, o aviso vale de novo
+        doc.addTextChangedListener(simples(t -> confirmouAvisos[0] = false));
+        email.addTextChangedListener(simples(t -> confirmouAvisos[0] = false));
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle(existente == null ? "Cadastrar cliente" : "Editar cliente")
                 .setView(rolagem)
@@ -1412,7 +1574,8 @@ public class MainActivity extends Activity {
                     String n = nome.getText().toString().trim();
                     if (n.isEmpty()) {
                         mostrarErro(erro, "Falta o nome do cliente. "
-                                + "Só ele é obrigatório — o resto é opcional.");
+                                + "Só ele é obrigatório — CPF, número e e-mail "
+                                + "você completa quando tiver.");
                         nome.requestFocus();
                         return;
                     }
@@ -1425,11 +1588,28 @@ public class MainActivity extends Activity {
                             return;
                         }
                     }
+                    String docTxt = doc.getText().toString().trim();
+                    String emailTxt = email.getText().toString().trim();
+                    if (!confirmouAvisos[0]) {
+                        StringBuilder avisos = new StringBuilder();
+                        if (!docTxt.isEmpty() && !documentoValido(docTxt))
+                            avisos.append("Esse CPF/CNPJ não parece válido "
+                                    + "(confira os números). ");
+                        if (!emailTxt.isEmpty() && !emailValido(emailTxt))
+                            avisos.append("Esse e-mail não parece válido "
+                                    + "(ex.: cliente@email.com). ");
+                        if (avisos.length() > 0) {
+                            confirmouAvisos[0] = true;
+                            mostrarErro(erro, avisos
+                                    + "Se estiver certo assim mesmo, toque em Salvar de novo.");
+                            return;
+                        }
+                    }
                     try {
                         long id;
                         if (existente == null) {
                             id = db.addCliente(n, tel.getText().toString().trim(),
-                                    doc.getText().toString().trim(),
+                                    docTxt, emailTxt,
                                     endereco.getText().toString().trim(),
                                     obs.getText().toString().trim());
                             if (id <= 0) throw new IllegalStateException("insert");
@@ -1437,7 +1617,7 @@ public class MainActivity extends Activity {
                         } else {
                             id = existente.id;
                             db.atualizarCliente(id, n, tel.getText().toString().trim(),
-                                    doc.getText().toString().trim(),
+                                    docTxt, emailTxt,
                                     endereco.getText().toString().trim(),
                                     obs.getText().toString().trim());
                             aviso("Cliente atualizado! ✓");
@@ -1450,6 +1630,7 @@ public class MainActivity extends Activity {
                             // que poderiam escondê-lo (bug relatado na v0.4)
                             buscaClientes = "";
                             filtroClientes = "todos";
+                            buscaClientesCatalogo = "";
                             mostrar(telaAtual);
                         }
                     } catch (Exception e) {
@@ -1493,21 +1674,28 @@ public class MainActivity extends Activity {
 
     private void telaClienteFicha() {
         Db.Cliente cl = db.clientePorId(clienteFichaId);
-        if (cl == null) { mostrar("clientes"); return; }
-        content.addView(cabecalhoFluxo(cl.nome, "Ficha do cliente", "clientes",
+        if (cl == null) { mostrar(clienteFichaOrigem); return; }
+        content.addView(cabecalhoFluxo(cl.nome, "Ficha do cliente", clienteFichaOrigem,
                 pill("Editar", SURFACE, PRIMARY, v -> dialogoCliente(cl, null))));
 
         LinearLayout dados = card(SURFACE, 18);
+        if (cl.documento != null && !cl.documento.isEmpty()) {
+            String digitos = cl.documento.replaceAll("\\D", "");
+            String rotuloDoc = digitos.length() == 11 ? "CPF"
+                    : digitos.length() == 14 ? "CNPJ" : "Documento";
+            dados.addView(texto(rotuloDoc + ": " + formatarDocumento(cl.documento),
+                    14, false, ON_SURFACE));
+        }
         if (cl.telefone != null && !cl.telefone.isEmpty())
-            dados.addView(texto("WhatsApp: " + cl.telefone, 14, false, ON_SURFACE));
-        if (cl.documento != null && !cl.documento.isEmpty())
-            dados.addView(texto("Documento: " + cl.documento, 14, false, ON_SURFACE));
+            dados.addView(texto("Número (WhatsApp): " + cl.telefone, 14, false, ON_SURFACE));
+        if (cl.email != null && !cl.email.isEmpty())
+            dados.addView(texto("E-mail: " + cl.email, 14, false, ON_SURFACE));
         if (cl.endereco != null && !cl.endereco.isEmpty())
             dados.addView(texto("Endereço: " + cl.endereco, 14, false, ON_SURFACE));
         if (cl.observacoes != null && !cl.observacoes.isEmpty())
             dados.addView(texto("Obs.: " + cl.observacoes, 14, false, ON_SURFACE_VARIANT));
         if (dados.getChildCount() == 0)
-            dados.addView(texto("Sem dados de contato ainda. Toque em Editar para completar.",
+            dados.addView(texto("Sem CPF, número ou e-mail ainda. Toque em Editar para completar.",
                     14, false, ON_SURFACE_VARIANT));
         content.addView(dados);
 
@@ -1537,6 +1725,9 @@ public class MainActivity extends Activity {
         LinearLayout acoes = linha();
         if (cl.telefone != null && !cl.telefone.isEmpty()) {
             acoes.addView(chip("WhatsApp", false, v -> abrirWhatsApp(cl.telefone)));
+        }
+        if (cl.email != null && !cl.email.isEmpty()) {
+            acoes.addView(chip("E-mail", false, v -> abrirEmail(cl.email)));
         }
         if (db.abertoCliente(cl.id) > 0) {
             acoes.addView(chip("Dar baixa no aberto", false, v -> {
@@ -1588,7 +1779,7 @@ public class MainActivity extends Activity {
                     db.excluirCliente(cl.id);
                     aviso("Cadastro excluído.");
                     pilha.remove("cliente_ficha");
-                    mostrar("clientes");
+                    mostrar(clienteFichaOrigem);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -1604,6 +1795,7 @@ public class MainActivity extends Activity {
 
         LinearLayout form = card(SURFACE, 18);
         CheckBox ativa = new CheckBox(this);
+        ativa.setMinimumHeight(dp(48));
         ativa.setText("Promoção ligada");
         ativa.setTextSize(16);
         ativa.setChecked(prefs().getBoolean("promo_ativa", false));
@@ -1614,6 +1806,7 @@ public class MainActivity extends Activity {
         form.addView(campoN);
         form.addView(texto("O prêmio é…", 14, true, ON_SURFACE));
         Spinner spTipo = new Spinner(this);
+        spTipo.setMinimumHeight(dp(48));
         spTipo.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Desconto na próxima compra", "Brinde"}));
         spTipo.setSelection(promoEhBrinde() ? 1 : 0);
@@ -1639,6 +1832,13 @@ public class MainActivity extends Activity {
             boolean brinde = spTipo.getSelectedItemPosition() == 1;
             if (ativa.isChecked() && brinde && campoBrinde.getText().toString().trim().isEmpty()) {
                 aviso("Descreva o brinde"); return;
+            }
+            if (ativa.isChecked() && !brinde) {
+                double desconto = lerNumero(campoValor);
+                if (desconto <= 0 || desconto > 90) {
+                    aviso("Desconto entre 1% e 90%");
+                    return;
+                }
             }
             String valIso = "";
             String valTxt = campoValidade.getText().toString().trim();
@@ -1674,16 +1874,31 @@ public class MainActivity extends Activity {
             String[] p = s.split("/");
             if (p.length != 3) return null;
             int d = Integer.parseInt(p[0]), m = Integer.parseInt(p[1]), a = Integer.parseInt(p[2]);
-            if (d < 1 || d > 31 || m < 1 || m > 12 || a < 2000) return null;
+            if (d < 1 || d > 31 || m < 1 || m > 12 || a < 2000 || a > 2100) return null;
+            Calendar cal = Calendar.getInstance();
+            cal.setLenient(false);
+            cal.set(a, m - 1, d);
+            cal.getTime(); // 31/02 e afins estouram aqui
             return String.format(Locale.US, "%04d-%02d-%02d", a, m, d);
         } catch (Exception e) { return null; }
     }
 
-    // ---------- 4. Catálogo ----------
+    // ---------- 4. Catálogo (Itens / Clientes) ----------
     private void telaCatalogo() {
         content.addView(topoPrincipal());
-        List<Db.Produto> todos = db.produtosAtivos();
         content.addView(texto("Catálogo", 22, true, ON_SURFACE));
+        // aba Clientes dentro do Catálogo (pedido v0.6): cadastro e edição
+        // sem sair da tela; Gestão de clientes continua cuidando das contas
+        content.addView(segmented(new String[]{"Itens", "Clientes"},
+                "clientes".equals(abaCatalogo) ? 1 : 0, i -> {
+                    abaCatalogo = i == 1 ? "clientes" : "itens";
+                    mostrar("catalogo");
+                }));
+        if ("clientes".equals(abaCatalogo)) {
+            telaCatalogoClientes();
+            return;
+        }
+        List<Db.Produto> todos = db.produtosAtivos();
         content.addView(texto(todos.size() + (todos.size() == 1 ? " item ativo" : " itens ativos")
                 + " • Margem média " + pct(margemMedia()), 13, false, ON_SURFACE_VARIANT));
 
@@ -1756,6 +1971,43 @@ public class MainActivity extends Activity {
             }
         }
     }
+    /** Aba Clientes do Catálogo: lista com busca, cadastrar e editar. */
+    private void telaCatalogoClientes() {
+        List<ContaCliente> contas = contasClientes();
+        content.addView(texto(contas.size()
+                + (contas.size() == 1 ? " cliente cadastrado" : " clientes cadastrados"),
+                13, false, ON_SURFACE_VARIANT));
+        EditText busca = campo("Buscar por nome, CPF, número ou e-mail…", false);
+        busca.setText(buscaClientesCatalogo);
+        busca.setSelection(buscaClientesCatalogo.length());
+        content.addView(busca);
+        content.addView(botaoLargo("+ Cadastrar cliente", PRIMARY, Color.WHITE,
+                v -> dialogoCliente(null, null)));
+        LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        content.addView(lista);
+        Runnable preencher = () -> {
+            lista.removeAllViews();
+            String termo = buscaClientesCatalogo.trim();
+            int mostrados = 0;
+            for (ContaCliente cc : contas) {
+                if (!clienteCombinaBusca(cc.cliente, termo)) continue;
+                mostrados++;
+                lista.addView(cardCliente(cc));
+            }
+            if (mostrados == 0)
+                lista.addView(texto(contas.isEmpty()
+                        ? "Nenhum cliente ainda. Toque em + Cadastrar cliente "
+                                + "e preencha nome, CPF, número e e-mail."
+                        : "Nenhum cliente encontrado com essa busca.",
+                        14, false, ON_SURFACE_VARIANT));
+        };
+        busca.addTextChangedListener(simples(t -> {
+            buscaClientesCatalogo = t;
+            preencher.run();
+        }));
+        preencher.run();
+    }
     private void preencherCatalogo(LinearLayout lista, List<Db.Produto> todos) {
         lista.removeAllViews();
         String termo = buscaCatalogo.trim().toLowerCase(Locale.ROOT);
@@ -1823,6 +2075,7 @@ public class MainActivity extends Activity {
         form.addView(texto("Cliente (opcional)", 13, true, ON_SURFACE_VARIANT));
         TextView avisoFid = texto("", 13, true, SECONDARY);
         CheckBox aplicarPremio = new CheckBox(this);
+        aplicarPremio.setMinimumHeight(dp(48));
         aplicarPremio.setText("Aplicar prêmio de fidelidade");
         aplicarPremio.setChecked(true);
         aplicarPremio.setVisibility(View.GONE);
@@ -1846,16 +2099,35 @@ public class MainActivity extends Activity {
         atualizarFid.run();
         form.addView(texto("Pagamento", 13, true, ON_SURFACE_VARIANT));
         Spinner spForma = new Spinner(this);
+        spForma.setMinimumHeight(dp(48));
         String[] formas = {"Pix", "Cartão (taxa 4,5%)", "Dinheiro", "Fiado (receber depois)"};
         spForma.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, formas));
         form.addView(spForma);
+        TextView erroVenda = erroForm();
+        form.addView(erroVenda);
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
+        final boolean[] confirmouEstoque = {false};
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Vender")
                 .setView(rolagem)
-                .setPositiveButton("Confirmar venda", (d, w) -> {
-                    int q = Math.max(1, (int) lerNumero(qtd));
+                .setPositiveButton("Confirmar venda", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    int q = (int) lerNumero(qtd);
+                    if (q < 1) {
+                        mostrarErro(erroVenda, "Informe a quantidade (pelo menos 1).");
+                        qtd.requestFocus();
+                        return;
+                    }
+                    if (!p.servico() && q > p.estoque && !confirmouEstoque[0]) {
+                        confirmouEstoque[0] = true;
+                        mostrarErro(erroVenda, "Só há " + p.estoque + " em estoque. "
+                                + "Se vendeu assim mesmo (encomenda), toque em Confirmar de novo.");
+                        return;
+                    }
                     Db.Cliente cliente = clienteVenda[0] > 0
                             ? db.clientePorId(clienteVenda[0]) : null;
                     int fi = spForma.getSelectedItemPosition();
@@ -1871,10 +2143,9 @@ public class MainActivity extends Activity {
                     double valor = db.vender(p, q, cliente, pago, forma, taxa, desconto, brinde);
                     aviso(pago ? "Venda de " + brl(valor) + " registrada! 🎉"
                             : "Fiado de " + brl(valor) + " anotado. Vence em 7 dias.");
+                    dlg.dismiss();
                     mostrar(telaAtual);
-                })
-                .setNegativeButton("Cancelar", null)
-                .create();
+                }));
         dlg.show();
     }
     private void dialogoProduto() { dialogoItem(null); }
@@ -1887,6 +2158,7 @@ public class MainActivity extends Activity {
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
         form.addView(texto("Tipo", 13, true, ON_SURFACE_VARIANT));
         Spinner spTipo = new Spinner(this);
+        spTipo.setMinimumHeight(dp(48));
         spTipo.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Produto", "Serviço"}));
         if (existente != null && existente.servico()) spTipo.setSelection(1);
@@ -1945,6 +2217,11 @@ public class MainActivity extends Activity {
                 if (n.isEmpty()) {
                     mostrarErro(erro, "Falta o nome do item.");
                     nome.requestFocus();
+                    return;
+                }
+                if (lerNumero(preco) <= 0) {
+                    mostrarErro(erro, "Informe o preço de venda do item.");
+                    preco.requestFocus();
                     return;
                 }
                 boolean servico = spTipo.getSelectedItemPosition() == 1;
@@ -2050,7 +2327,9 @@ public class MainActivity extends Activity {
 
         List<Db.Lancamento> lista = db.lancamentos();
         if (lista.isEmpty()) content.addView(texto("Nada lançado ainda.", 15, false, ON_SURFACE_VARIANT));
+        int mostradosDinheiro = 0;
         for (Db.Lancamento l : lista) {
+            if (mostradosDinheiro++ >= 50) break;
             boolean receita = "receita".equals(l.tipo);
             LinearLayout c = card(l.pago ? SURFACE : SECONDARY_CONTAINER, 16);
             LinearLayout linhaTopo = linha();
@@ -2074,6 +2353,10 @@ public class MainActivity extends Activity {
             }
             content.addView(c);
         }
+        if (lista.size() > 50)
+            content.addView(texto("Mostrando os 50 lançamentos mais recentes de "
+                    + lista.size() + ". O histórico completo vai no backup.",
+                    12, false, ON_SURFACE_VARIANT));
     }
     private String formatarData(String iso) {
         if (iso == null || iso.length() < 10) return "";
@@ -2086,26 +2369,38 @@ public class MainActivity extends Activity {
         EditText desc = campo("Com o que você gastou?", false);
         EditText valor = campo("Valor (R$)", true);
         Spinner spCat = new Spinner(this);
+        spCat.setMinimumHeight(dp(48));
         String[] cats = {"Fornecedor", "Transporte", "Aluguel", "Internet/telefone", "Impostos/DAS", "Marketing", "Outro"};
         spCat.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, cats));
         CheckBox pago = new CheckBox(this);
+        pago.setMinimumHeight(dp(48));
         pago.setText("Já paguei");
         pago.setChecked(true);
         form.addView(desc); form.addView(valor); form.addView(spCat); form.addView(pago);
-        new AlertDialog.Builder(this)
+        TextView erroGasto = erroForm();
+        form.addView(erroGasto);
+        AlertDialog dlgGasto = new AlertDialog.Builder(this)
                 .setTitle("Lançar gasto")
                 .setView(form)
-                .setPositiveButton("Salvar", (d, w) -> {
-                    double v = lerNumero(valor);
-                    if (v <= 0) { aviso("Informe o valor do gasto"); return; }
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlgGasto.setOnShowListener(d -> dlgGasto.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double valorGasto = lerNumero(valor);
+                    if (valorGasto <= 0) {
+                        mostrarErro(erroGasto, "Informe o valor do gasto.");
+                        valor.requestFocus();
+                        return;
+                    }
                     String dsc = desc.getText().toString().trim();
                     db.addLanc("despesa", cats[spCat.getSelectedItemPosition()],
-                            dsc.isEmpty() ? "Gasto" : dsc, v, pago.isChecked());
+                            dsc.isEmpty() ? "Gasto" : dsc, valorGasto, pago.isChecked());
                     aviso("Gasto lançado!");
+                    dlgGasto.dismiss();
                     mostrar("dinheiro");
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                }));
+        dlgGasto.show();
     }
 
     // ---------- Quanto cobrar? ----------
@@ -2135,6 +2430,10 @@ public class MainActivity extends Activity {
         content.addView(cta("Calcular preço", v -> {
             double c = lerNumero(custo), t = lerNumero(taxa) / 100.0, m = lerNumero(margem) / 100.0;
             if (c <= 0) { aviso("Informe o custo"); return; }
+            if (t < 0 || m < 0) {
+                resultado.setText("Taxa e lucro não podem ser negativos.");
+                return;
+            }
             if (t + m >= 1) {
                 resultado.setText("Taxa + lucro passaram de 100%. Diminua um dos dois.");
                 return;
@@ -2190,11 +2489,11 @@ public class MainActivity extends Activity {
 
         for (Db.Lancamento l : db.lancamentos()) {
             if (l.pago) continue;
-            if ("receita".equals(l.tipo) && l.vencimento != null
-                    && l.vencimento.compareTo(hoje) <= 0
+            if (l.vencimento != null && l.vencimento.compareTo(hoje) <= 0
                     && prefs().getBoolean("aviso_vencendo", true)) {
                 total++;
-                content.addView(cardAviso("💰 A receber "
+                boolean receitaAviso = "receita".equals(l.tipo);
+                content.addView(cardAviso((receitaAviso ? "💰 A receber " : "🧾 A pagar ")
                         + (l.vencimento.equals(hoje) ? "vencendo hoje" : "atrasado"),
                         l.descricao + " • " + brl(l.valor), v -> {
                             contaDetalheId = l.id; mostrar("conta_detalhe");
@@ -2222,7 +2521,11 @@ public class MainActivity extends Activity {
                 total++;
                 content.addView(cardAviso("🎁 Prêmio de fidelidade",
                         cl.nome + " ganhou " + promoDescricao(),
-                        v -> { clienteFichaId = cl.id; mostrar("cliente_ficha"); }));
+                        v -> {
+                            clienteFichaId = cl.id;
+                            clienteFichaOrigem = "avisos";
+                            mostrar("cliente_ficha");
+                        }));
             }
         }
         if (prefs().getBoolean("aviso_estoque", true)) {
@@ -2483,6 +2786,7 @@ public class MainActivity extends Activity {
         form.addView(texto(compra ? "Fornecedor" : "Cliente", 13, true, ON_SURFACE_VARIANT));
         final long[] quemSel = {0};
         Spinner spQuem = new Spinner(this);
+        spQuem.setMinimumHeight(dp(48));
         List<String> nomes = new ArrayList<>();
         List<Long> ids = new ArrayList<>();
         Runnable preencherFornecedores = () -> {
@@ -2513,34 +2817,48 @@ public class MainActivity extends Activity {
         form.addView(venc);
         form.addView(texto("Forma de pagamento", 13, true, ON_SURFACE_VARIANT));
         Spinner spForma = new Spinner(this);
+        spForma.setMinimumHeight(dp(48));
         String[] formas = {"Pix", "Boleto", "Cartão", "Dinheiro", "Transferência"};
         spForma.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, formas));
         form.addView(spForma);
+        TextView erroConta = erroForm();
+        form.addView(erroConta);
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle(compra ? "Nova compra (a pagar)" : "Nova venda a prazo (a receber)")
                 .setView(rolagem)
-                .setPositiveButton("Salvar", (d, w) -> {
-                    double v = lerNumero(valor);
-                    if (v <= 0) { aviso("Informe o valor"); return; }
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double valorConta = lerNumero(valor);
+                    if (valorConta <= 0) {
+                        mostrarErro(erroConta, "Informe o valor.");
+                        valor.requestFocus();
+                        return;
+                    }
                     String dsc = desc.getText().toString().trim();
                     if (dsc.isEmpty()) dsc = compra ? "Compra" : "Venda a prazo";
                     String vencIso = parseDataBr(venc.getText().toString().trim());
-                    if (vencIso == null) { aviso("Vencimento no formato dd/mm/aaaa"); return; }
+                    if (vencIso == null) {
+                        mostrarErro(erroConta, "Vencimento no formato dd/mm/aaaa.");
+                        venc.requestFocus();
+                        return;
+                    }
                     long quemId = compra ? ids.get(spQuem.getSelectedItemPosition()) : quemSel[0];
                     long id = db.addConta(compra ? "despesa" : "receita",
-                            compra ? "Fornecedor" : "Vendas", dsc, v,
+                            compra ? "Fornecedor" : "Vendas", dsc, valorConta,
                             compra ? 0 : quemId, compra ? quemId : 0,
                             vencIso, formas[spForma.getSelectedItemPosition()]);
                     aviso(compra ? "Compra registrada! Anexe a nota quando chegar."
                             : "Venda a prazo registrada!");
                     contaDetalheId = id;
+                    dlg.dismiss();
                     mostrar("conta_detalhe");
-                })
-                .setNegativeButton("Cancelar", null)
-                .create();
+                }));
         dlg.show();
     }
 
@@ -2592,18 +2910,30 @@ public class MainActivity extends Activity {
         EditText nome = campo("Nome do fornecedor *", false);
         EditText contato = campo("Contato / WhatsApp (opcional)", false);
         EditText doc = campo("CNPJ ou CPF (opcional)", false);
+        doc.setInputType(InputType.TYPE_CLASS_NUMBER);
+        mascaraDocumento(doc);
         if (existente != null) {
             nome.setText(existente.nome);
             contato.setText(existente.contato);
-            doc.setText(existente.documento);
+            doc.setText(formatarDocumento(existente.documento == null ? "" : existente.documento));
         }
         form.addView(nome); form.addView(contato); form.addView(doc);
-        new AlertDialog.Builder(this)
+        TextView erroForn = erroForm();
+        form.addView(erroForn);
+        AlertDialog dlgForn = new AlertDialog.Builder(this)
                 .setTitle(existente == null ? "Cadastrar fornecedor" : "Editar fornecedor")
                 .setView(form)
-                .setPositiveButton("Salvar", (d, w) -> {
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlgForn.setOnShowListener(d -> dlgForn.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     String n = nome.getText().toString().trim();
-                    if (n.isEmpty()) { aviso("Dê um nome ao fornecedor"); return; }
+                    if (n.isEmpty()) {
+                        mostrarErro(erroForn, "Dê um nome ao fornecedor.");
+                        nome.requestFocus();
+                        return;
+                    }
                     long id;
                     if (existente == null) {
                         id = db.addFornecedor(n, contato.getText().toString().trim(),
@@ -2615,11 +2945,11 @@ public class MainActivity extends Activity {
                                 doc.getText().toString().trim());
                         aviso("Fornecedor atualizado! ✓");
                     }
+                    dlgForn.dismiss();
                     if (aoSalvar != null) aoSalvar.accept(id);
                     else mostrar(telaAtual);
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                }));
+        dlgForn.show();
     }
 
     // ---------- Pedidos de marketplace (preparado; importação manual) ----------
@@ -2690,12 +3020,18 @@ public class MainActivity extends Activity {
         if (!pm.clienteNome.isEmpty())
             resumo.addView(texto("Cliente: " + pm.clienteNome, 14, false, ON_SURFACE));
         resumo.addView(texto("Importado em " + formatarData(pm.data), 13, false, ON_SURFACE_VARIANT));
-        Db.Produto itemCatalogo = db.produtoPorNome(pm.itemNome);
-        resumo.addView(texto(itemCatalogo != null
-                ? "Item encontrado no catálogo (estoque " + itemCatalogo.estoque + "). "
-                  + "Ao concluir, o estoque baixa sozinho."
-                : "Item não está no catálogo: ao concluir, entra só o dinheiro "
-                  + "(sem baixa de estoque). Cadastre com o mesmo nome para baixar.",
+        int itensVinculados = 0, itensTotal = 0;
+        for (Db.ItemPedido it : itensDoPedido(pm)) {
+            itensTotal++;
+            if (it.produtoId > 0 || db.produtoPorNome(it.nome) != null) itensVinculados++;
+        }
+        resumo.addView(texto(itensVinculados == itensTotal
+                ? "Itens encontrados no catálogo. Ao concluir, o estoque baixa sozinho."
+                : itensVinculados > 0
+                        ? itensVinculados + " de " + itensTotal + " itens estão no catálogo "
+                                + "(só esses baixam estoque ao concluir)."
+                        : "Itens fora do catálogo: ao concluir, entra só o dinheiro "
+                                + "(sem baixa de estoque). Cadastre com o mesmo nome para baixar.",
                 13, false, ON_SURFACE_VARIANT));
         content.addView(resumo);
 
@@ -2848,6 +3184,7 @@ public class MainActivity extends Activity {
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
         form.addView(texto("De onde veio?", 13, true, ON_SURFACE_VARIANT));
         Spinner spOrigem = new Spinner(this);
+        spOrigem.setMinimumHeight(dp(48));
         spOrigem.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Manual / WhatsApp", "Mercado Livre", "Shopee"}));
@@ -3124,6 +3461,7 @@ public class MainActivity extends Activity {
         form.addView(texto("Cole um JSON ou linhas no formato:\n"
                 + "codigo;cliente;item;qtd;total;taxa", 13, false, ON_SURFACE_VARIANT));
         Spinner spOrigem = new Spinner(this);
+        spOrigem.setMinimumHeight(dp(48));
         spOrigem.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Mercado Livre", "Shopee", "Manual"}));
@@ -3132,12 +3470,18 @@ public class MainActivity extends Activity {
         colado.setMinLines(4);
         colado.setGravity(Gravity.TOP);
         form.addView(colado);
+        TextView erroColar = erroForm();
+        form.addView(erroColar);
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
-        new AlertDialog.Builder(this)
+        AlertDialog dlgColar = new AlertDialog.Builder(this)
                 .setTitle("Colar pedidos")
                 .setView(rolagem)
-                .setPositiveButton("Importar", (d, w) -> {
+                .setPositiveButton("Importar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlgColar.setOnShowListener(d -> dlgColar.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     String origem = spOrigem.getSelectedItemPosition() == 0 ? Marketplace.ML
                             : spOrigem.getSelectedItemPosition() == 1 ? Marketplace.SHOPEE
                             : Marketplace.MANUAL;
@@ -3151,13 +3495,13 @@ public class MainActivity extends Activity {
                         }
                         aviso(novos + " pedido(s) importado(s)"
                                 + (repetidos > 0 ? ", " + repetidos + " já existia(m)" : "") + ".");
+                        dlgColar.dismiss();
                         mostrar("pedidos");
                     } catch (IllegalArgumentException e) {
-                        aviso(e.getMessage());
+                        mostrarErro(erroColar, e.getMessage());
                     }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                }));
+        dlgColar.show();
     }
 
     // ---------- Configurações (backup mora aqui, longe da operação) ----------
@@ -3225,7 +3569,7 @@ public class MainActivity extends Activity {
                 + "A notificação do celular é um resumo diário às 9h, sem servidor.",
                 14, false, ON_SURFACE_VARIANT));
         avisosCard.addView(interruptorAviso("Notificação diária no celular", "avisos_sistema"));
-        avisosCard.addView(interruptorAviso("Contas a receber vencendo/atrasadas", "aviso_vencendo"));
+        avisosCard.addView(interruptorAviso("Contas vencendo/atrasadas (a receber e a pagar)", "aviso_vencendo"));
         avisosCard.addView(interruptorAviso("Pagamento aguardando liberação", "aviso_liberacao"));
         avisosCard.addView(interruptorAviso("Pedido novo de marketplace", "aviso_pedidos"));
         avisosCard.addView(interruptorAviso("Cliente com prêmio de fidelidade", "aviso_premio"));
@@ -3272,6 +3616,7 @@ public class MainActivity extends Activity {
     }
     private View interruptorAviso(String rotulo, String chave) {
         CheckBox cb = new CheckBox(this);
+        cb.setMinimumHeight(dp(48));
         cb.setText(rotulo);
         cb.setTextSize(15);
         cb.setMinHeight(dp(48));
@@ -3586,6 +3931,9 @@ public class MainActivity extends Activity {
         filtroRetorno = "todos";
         filtroCatalogo = "todos";
         buscaCatalogo = "";
+        abaCatalogo = "itens";
+        buscaClientesCatalogo = "";
+        clienteFichaOrigem = "clientes";
         filtroClientes = "todos";
         buscaClientes = "";
         tipoLanc = "produto";
@@ -3634,6 +3982,8 @@ public class MainActivity extends Activity {
         try {
             db.substituirTudo(d.produtos, d.clientes, d.lancamentos, d.pedidos,
                     d.fornecedores, d.historico, d.resgates, d.pedidosMarket);
+            // anexos antigos saem; entram só os que vieram no backup
+            apagarPasta(pastaAnexos());
             // restaura anexos de nota fiscal que vieram no backup
             for (Map.Entry<String, String> e : d.anexos.entrySet()) {
                 try {
