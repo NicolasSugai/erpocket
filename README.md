@@ -1,6 +1,6 @@
-# Erpocket — o ERP de bolso do autônomo
+# Erpocket — ERP simples e grátis para autônomos e MEI
 
-### Quanto sobrou pra você este mês?
+### O ERP de bolso do autônomo: quanto sobrou pra você este mês?
 
 Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não
 sabe se lucrou ou só girou dinheiro, o Erpocket foi feito pra você.

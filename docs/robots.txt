@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nicolassugai.github.io/erpocket/sitemap.xml
