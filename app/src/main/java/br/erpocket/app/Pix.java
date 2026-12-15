@@ -12,6 +12,13 @@ import java.util.Locale;
  */
 public final class Pix {
 
+    /**
+     * Maior chave (ja normalizada) que cabe no BR Code: o campo 26 e
+     * limitado a 99 caracteres e ja carrega o GUI "br.gov.bcb.pix"
+     * (18) + o cabecalho do subcampo da chave (4). 99 - 22 = 77.
+     */
+    public static final int TAMANHO_MAX_CHAVE = 77;
+
     private Pix() {}
 
     // ------------------------------------------------------------------ Pix
@@ -37,6 +44,11 @@ public final class Pix {
         String chaveNorm = normalizarChave(chave);
         if (chaveNorm.isEmpty()) {
             throw new IllegalArgumentException("chave Pix vazia");
+        }
+        if (chaveNorm.length() > TAMANHO_MAX_CHAVE) {
+            throw new IllegalArgumentException(
+                    "chave Pix longa demais (" + chaveNorm.length()
+                            + " > " + TAMANHO_MAX_CHAVE + ")");
         }
         if (Double.isNaN(valor) || Double.isInfinite(valor)) {
             throw new IllegalArgumentException("valor invalido");
@@ -95,6 +107,23 @@ public final class Pix {
         String esperado = String.format(Locale.US, "%04X",
                 crc16(s.substring(0, s.length() - 4)));
         return esperado.equalsIgnoreCase(crc);
+    }
+
+    /**
+     * Chave Pix (subcampo 01 do campo 26) de um copia-e-cola, ou ""
+     * se o codigo for invalido. Serve pra conferir se uma cobranca
+     * guardada ainda aponta pra chave atual antes de reusar.
+     */
+    public static String chaveDoCodigo(String codigo) {
+        if (codigo == null) return "";
+        java.util.Map<String, String> campos = lerCampos(codigo.trim());
+        if (campos == null) return "";
+        String conta = campos.get("26");
+        if (conta == null) return "";
+        java.util.Map<String, String> sub = lerCampos(conta);
+        if (sub == null) return "";
+        String chave = sub.get("01");
+        return chave == null ? "" : chave;
     }
 
     /**

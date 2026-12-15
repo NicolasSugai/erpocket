@@ -59,7 +59,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Erpocket v0.8 — design "Warm Clarity" (Google Stitch).
+ * Erpocket v0.8.1 — design "Warm Clarity" (Google Stitch).
+ * v0.8.1: correções da auditoria de dignidade — somente-leitura sem
+ * furos, confirmação antes de dar baixa, chave Pix longa sem crash,
+ * reuso de cobrança só com a mesma chave, baixa por cliente limitada
+ * ao valor da cobrança e troca de senha confirmada no servidor.
  * v0.8: conta e planos (Supabase) — acesso só para aprovados, senha
  * temporária com troca no 1º acesso, Acesso Antecipado de 12 meses
  * com contagem nas Configurações e trava somente-leitura ao vencer
@@ -1371,12 +1375,15 @@ public class MainActivity extends Activity {
             c.addView(texto(brl(semCliente) + " aguardando recebimento", 14, false, SECONDARY));
             c.addView(espaco(6));
             LinearLayout lb = linha();
-            lb.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
-                if (barrarSomenteLeitura()) return; 
-                db.darBaixaSemCliente();
-                aviso("Recebido! ✓");
-                mostrar("clientes");
-            }));
+            lb.addView(pill("Dar baixa", SURFACE, PRIMARY, v ->
+                    confirmarBaixa("Dar baixa no aberto?",
+                            brl(semCliente) + " em vendas sem cliente.\n\n"
+                                    + "Confirme só se esse dinheiro já caiu na sua conta.",
+                            () -> {
+                                db.darBaixaSemCliente();
+                                aviso("Recebido! ✓");
+                                mostrar("clientes");
+                            })));
             c.addView(lb);
             lista.addView(c);
         }
@@ -1478,12 +1485,15 @@ public class MainActivity extends Activity {
             View espPix = espaco(0);
             espPix.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
             rodape.addView(espPix);
-            rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
-                if (barrarSomenteLeitura()) return; 
-                db.darBaixaCliente(cc.cliente.id);
-                aviso("Recebido de " + cc.cliente.nome + "! ✓");
-                mostrar(telaAtual);
-            }));
+            rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v ->
+                    confirmarBaixa("Dar baixa de " + cc.cliente.nome + "?",
+                            brl(cc.aberto) + " em aberto.\n\n"
+                                    + "Confirme só se esse dinheiro já caiu na sua conta.",
+                            () -> {
+                                db.darBaixaCliente(cc.cliente.id);
+                                aviso("Recebido de " + cc.cliente.nome + "! ✓");
+                                mostrar(telaAtual);
+                            })));
         }
         c.addView(rodape);
         if ("catalogo".equals(telaAtual)) {
@@ -1525,10 +1535,11 @@ public class MainActivity extends Activity {
         String msg = "Oi, " + primeiro + "! Tudo bem? 😊 Passando só pra lembrar do valor de "
                 + brl(cc.aberto) + " que ficou em aberto aqui comigo. "
                 + "Quando puder acertar, me avisa — aceito Pix. Obrigado(a) pela preferência!";
-        if (!chavePix().isEmpty()) {
+        if (!chavePix().isEmpty() && conta.podeEditarAgora()) {
             Db.Pagamento pg = gerarCobranca(0, 0, cc.cliente.id, cc.aberto);
-            msg += "\n\nPra facilitar, o Pix copia e cola (cole no app do seu "
-                    + "banco, em Pix → Copia e Cola):\n\n" + pg.codigo;
+            if (pg != null)
+                msg += "\n\nPra facilitar, o Pix copia e cola (cole no app do seu "
+                        + "banco, em Pix → Copia e Cola):\n\n" + pg.codigo;
         }
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("lembrete", msg));
@@ -1776,12 +1787,15 @@ public class MainActivity extends Activity {
             acoes.addView(chip("E-mail", false, v -> abrirEmail(cl.email)));
         }
         if (db.abertoCliente(cl.id) > 0) {
-            acoes.addView(chip("Dar baixa no aberto", false, v -> {
-                if (barrarSomenteLeitura()) return; 
-                db.darBaixaCliente(cl.id);
-                aviso("Recebido de " + cl.nome + "! ✓");
-                mostrar("cliente_ficha");
-            }));
+            acoes.addView(chip("Dar baixa no aberto", false, v ->
+                    confirmarBaixa("Dar baixa de " + cl.nome + "?",
+                            brl(db.abertoCliente(cl.id)) + " em aberto.\n\n"
+                                    + "Confirme só se esse dinheiro já caiu na sua conta.",
+                            () -> {
+                                db.darBaixaCliente(cl.id);
+                                aviso("Recebido de " + cl.nome + "! ✓");
+                                mostrar("cliente_ficha");
+                            })));
         }
         acoes.addView(chip("Excluir cadastro", false, v -> confirmarExcluirCliente(cl)));
         content.addView(rolavel(acoes));
@@ -2409,12 +2423,16 @@ public class MainActivity extends Activity {
             if (!l.pago) {
                 c.addView(espaco(6));
                 LinearLayout lb = linha();
-                lb.addView(pill(receita ? "Já recebi ✓" : "Já paguei ✓", SURFACE, PRIMARY, v -> {
-                    if (barrarSomenteLeitura()) return; 
-                    db.marcarPago(l.id);
-                    aviso("Marcado!");
-                    mostrar("dinheiro");
-                }));
+                lb.addView(pill(receita ? "Já recebi ✓" : "Já paguei ✓", SURFACE, PRIMARY, v ->
+                        confirmarBaixa(receita ? "Marcar como recebido?" : "Marcar como pago?",
+                                l.descricao + " • " + brl(l.valor) + "\n\n"
+                                        + "Confirme só se o dinheiro já "
+                                        + (receita ? "caiu na sua conta." : "saiu da sua conta."),
+                                () -> {
+                                    db.marcarPago(l.id);
+                                    aviso("Marcado!");
+                                    mostrar("dinheiro");
+                                })));
                 c.addView(lb);
             }
             content.addView(c);
@@ -2804,18 +2822,21 @@ public class MainActivity extends Activity {
                 LinearLayout lbRecibo = linha();
                 lbRecibo.addView(pill("Gerar cobrança/recibo em PDF", SURFACE, PRIMARY,
                         v -> {
+                            if (barrarSomenteLeitura()) return;
                             if (chavePix().isEmpty()) {
                                 cobrarComPix(l.id, 0, l.clienteId, l.valor,
                                         "Cobrança Pix", l.descricao);
                                 return;
                             }
                             Db.Pagamento pg = gerarCobranca(l.id, 0, l.clienteId, l.valor);
-                            compartilharReciboPdf(pg, "Cobrança Pix", l.descricao);
+                            if (pg != null)
+                                compartilharReciboPdf(pg, "Cobrança Pix", l.descricao);
                         }));
                 content.addView(rolavel(lbRecibo));
                 content.addView(texto("Boleto bancário de verdade (registrado) precisa "
-                        + "de banco/gateway e chega na fase Pro. Por aqui, o recibo em "
-                        + "PDF vai com QR Pix — o cliente paga na hora, sem taxa.",
+                        + "de banco/gateway e está no roteiro, sem data. Por aqui, o recibo em "
+                        + "PDF vai com QR Pix — o cliente paga na hora, sem taxa do "
+                        + "Erpocket (o banco pode cobrar as taxas dele).",
                         12, false, ON_SURFACE_VARIANT));
             } else {
                 content.addView(cta("Pagar no app do banco", v -> dialogoPagarConta(l)));
@@ -2843,11 +2864,16 @@ public class MainActivity extends Activity {
             content.addView(espaco(4));
             LinearLayout lb2 = linha();
             lb2.addView(pill(receita ? "Pular etapas: já recebi" : "Pular etapas: já paguei",
-                    SURFACE, SECONDARY, v -> {
-                        db.avancarEtapa(l.id, "concluido");
-                        aviso(receita ? "Recebido! ✓" : "Pago! ✓");
-                        mostrar("contas");
-                    }));
+                    SURFACE, SECONDARY, v ->
+                            confirmarBaixa(receita ? "Marcar como recebido?" : "Marcar como pago?",
+                                    l.descricao + " • " + brl(l.valor) + "\n\n"
+                                            + "Isso pula as etapas e dá baixa. Confirme só se o "
+                                            + "dinheiro já " + (receita ? "caiu na sua conta." : "saiu da sua conta."),
+                                    () -> {
+                                        db.avancarEtapa(l.id, "concluido");
+                                        aviso(receita ? "Recebido! ✓" : "Pago! ✓");
+                                        mostrar("contas");
+                                    })));
             content.addView(lb2);
             content.addView(texto("Conta simples não precisa do fluxo completo — "
                     + "o lançamento rápido continua rápido.", 12, false, ON_SURFACE_VARIANT));
@@ -2857,6 +2883,18 @@ public class MainActivity extends Activity {
     private void avancarConta(Db.Lancamento l, String proxima) {
         if (barrarSomenteLeitura()) return;
         if ("nota".equals(proxima)) { escolherAnexo(l); return; }
+        if ("concluido".equals(proxima)) {
+            boolean receita = "receita".equals(l.tipo);
+            confirmarBaixa(receita ? "Marcar como recebido?" : "Marcar como pago?",
+                    l.descricao + " • " + brl(l.valor)
+                            + "\n\nConfirme só se o dinheiro já "
+                            + (receita ? "caiu na sua conta." : "saiu da sua conta."),
+                    () -> avancarContaConfirmado(l, proxima));
+            return;
+        }
+        avancarContaConfirmado(l, proxima);
+    }
+    private void avancarContaConfirmado(Db.Lancamento l, String proxima) {
         db.avancarEtapa(l.id, proxima);
         if ("concluido".equals(proxima)) {
             aviso("receita".equals(l.tipo) ? "Recebido! ✓" : "Pago! ✓");
@@ -3674,6 +3712,20 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** Confirmação simples antes de qualquer baixa de 1 toque. */
+    private void confirmarBaixa(String titulo, String mensagem, Runnable aoConfirmar) {
+        if (barrarSomenteLeitura()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(titulo)
+                .setMessage(mensagem)
+                .setPositiveButton("Sim, dar baixa ✓", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
+                    aoConfirmar.run();
+                })
+                .setNegativeButton("Agora não", null)
+                .show();
+    }
+
     private View bannerSomenteLeitura() {
         Conta.Plano p = conta.planoCache();
         LinearLayout b = cardGentil();
@@ -3719,7 +3771,9 @@ public class MainActivity extends Activity {
     private void revalidarPlanoSilencioso() {
         conta.revalidar(new Conta.Callback() {
             public void ok(Conta.Plano p) {
-                if (!"acesso".equals(telaAtual)) mostrar(telaAtual);
+                // só redesenha telas de leitura; nunca no meio de um formulário
+                if ("relatorios".equals(telaAtual) || "config".equals(telaAtual))
+                    mostrar(telaAtual);
             }
             public void erro(String m) {
                 if (m.contains("sessão expirou")) mostrar("acesso");
@@ -3851,8 +3905,8 @@ public class MainActivity extends Activity {
         content.addView(espaco(16));
         content.addView(texto("Primeiro acesso 🔐", 24, true, ON_SURFACE));
         content.addView(texto("Você entrou com a senha temporária. Crie "
-                + "agora a sua senha definitiva — é ela que vale daqui "
-                + "pra frente.", 14, false, ON_SURFACE_VARIANT));
+                + "agora a sua senha definitiva, diferente da temporária — "
+                + "é ela que vale daqui pra frente.", 14, false, ON_SURFACE_VARIANT));
         content.addView(espaco(12));
         LinearLayout form = card(SURFACE, 20);
         EditText nova = campoSenha("Nova senha (8+ caracteres, letras e números)");
@@ -4006,7 +4060,8 @@ public class MainActivity extends Activity {
         pixCard.addView(texto(chavePix().isEmpty()
                 ? "Cadastre sua chave Pix e o Erpocket gera a cobrança (QR + "
                         + "copia e cola) nas vendas e contas a receber. O dinheiro "
-                        + "cai direto na sua conta, sem taxa."
+                        + "cai direto na sua conta, sem taxa do Erpocket (seu banco "
+                        + "pode cobrar as taxas dele)."
                 : "Chave cadastrada. Nas vendas e contas a receber, toque em "
                         + "\"Cobrar com Pix\" para gerar o QR e o copia e cola.",
                 14, false, ON_SURFACE_VARIANT));
@@ -4025,8 +4080,9 @@ public class MainActivity extends Activity {
         backup.addView(texto("Exporte o backup, guarde onde quiser (Drive, WhatsApp, "
                 + "e-mail, pasta do aparelho) e importe no celular novo. "
                 + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes. "
-                + "Atenção: sua chave Pix vai dentro do backup — guarde o arquivo "
-                + "com o mesmo cuidado que guarda a chave.",
+                + "Atenção: é JSON sem senha e sua chave Pix vai dentro do backup "
+                + "— guarde o arquivo em lugar seguro, porque quem tiver o "
+                + "arquivo consegue ler os dados.",
                 14, false, ON_SECONDARY_CONTAINER));
         backup.addView(espaco(10));
         backup.addView(botaoLargo("Exportar backup", PRIMARY, Color.WHITE,
@@ -4196,7 +4252,7 @@ public class MainActivity extends Activity {
     // O dinheiro anda direto entre os bancos. O Erpocket gera a cobrança
     // Pix (copia e cola + QR), direciona o pagamento pro app do banco e
     // controla tudo: aguardando -> confirmado pelo dono -> baixa no caixa.
-    // Confirmação automática e boleto registrado são da fase Pro (gateway).
+    // Confirmação automática e boleto registrado são roteiro, sem data (gateway).
     private long pagamentoComprovanteId = 0; // aguardando anexo de comprovante
 
     private String chavePix() { return prefs().getString("pix_chave", "").trim(); }
@@ -4212,6 +4268,11 @@ public class MainActivity extends Activity {
     private String erroChavePix(String chave) {
         String c = chave.trim();
         if (c.isEmpty()) return "Informe sua chave Pix.";
+        if (Pix.normalizarChave(c).length() > Pix.TAMANHO_MAX_CHAVE)
+            return "Essa chave é longa demais pro código Pix (máx. "
+                    + Pix.TAMANHO_MAX_CHAVE + " caracteres). Confira se colou só "
+                    + "a chave — CPF, CNPJ, telefone, e-mail ou a chave aleatória "
+                    + "do banco costumam caber.";
         String digitos = c.replaceAll("\\D", "");
         if (c.contains("@")) return emailValido(c) ? null
                 : "Esse e-mail não parece válido. Confira a chave.";
@@ -4234,7 +4295,8 @@ public class MainActivity extends Activity {
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
         form.addView(texto("Com sua chave cadastrada, o Erpocket gera a cobrança Pix "
                 + "(QR + copia e cola) e o dinheiro cai direto na sua conta. "
-                + "Sem taxa e sem intermediário.", 13, false, ON_SURFACE_VARIANT));
+                + "Sem taxa do Erpocket e sem intermediário (seu banco pode cobrar "
+                + "as taxas dele).", 13, false, ON_SURFACE_VARIANT));
         form.addView(espaco(6));
         form.addView(texto("Sua chave Pix *", 13, true, ON_SURFACE_VARIANT));
         EditText chave = campo("CPF, CNPJ, e-mail, telefone ou aleatória", false);
@@ -4310,17 +4372,34 @@ public class MainActivity extends Activity {
 
     /**
      * Gera (ou reusa) a cobrança Pix aguardando deste lançamento/pedido/
-     * cliente. Se o valor mudou, cancela a antiga e gera outra.
+     * cliente. Só reusa se valor E chave Pix atual forem os mesmos da
+     * cobrança guardada; senão cancela a antiga e gera outra. Retorna
+     * null (com aviso em pt-BR) se a chave não servir — nunca crash.
      */
     private Db.Pagamento gerarCobranca(long lancamentoId, long pedidoMarketId,
                                        long clienteId, double valor) {
+        String erroChave = erroChavePix(chavePix());
+        if (erroChave != null) {
+            aviso("Confira sua chave Pix em Configurações: " + erroChave);
+            return null;
+        }
         Db.Pagamento existente = db.cobrancaAguardando(lancamentoId, pedidoMarketId, clienteId);
         if (existente != null) {
-            if (Math.abs(existente.valor - valor) < 0.005) return existente;
+            boolean mesmoValor = Math.abs(existente.valor - valor) < 0.005;
+            boolean mesmaChave = Pix.normalizarChave(chavePix())
+                    .equals(Pix.chaveDoCodigo(existente.codigo));
+            if (mesmoValor && mesmaChave) return existente;
             db.cancelarPagamento(existente.id);
         }
         String txid = "ERP" + System.currentTimeMillis();
-        String codigo = Pix.copiaECola(chavePix(), nomePix(), cidadePix(), valor, txid);
+        String codigo;
+        try {
+            codigo = Pix.copiaECola(chavePix(), nomePix(), cidadePix(), valor, txid);
+        } catch (RuntimeException e) {
+            aviso("Não consegui gerar a cobrança Pix com essa chave. Confira a "
+                    + "chave em Configurações e tente de novo.");
+            return null;
+        }
         Db.Pagamento pg = new Db.Pagamento();
         pg.lancamentoId = lancamentoId;
         pg.pedidoMarketId = pedidoMarketId;
@@ -4343,7 +4422,8 @@ public class MainActivity extends Activity {
                     .setTitle("Falta sua chave Pix")
                     .setMessage("Cadastre sua chave Pix uma vez e o Erpocket gera "
                             + "a cobrança (QR + copia e cola) na hora. O dinheiro "
-                            + "cai direto na sua conta, sem taxa.")
+                            + "cai direto na sua conta, sem taxa do Erpocket (seu "
+                            + "banco pode cobrar as taxas dele).")
                     .setPositiveButton("Cadastrar chave", (d, w) -> dialogoConfigPix(
                             () -> cobrarComPix(lancamentoId, pedidoMarketId, clienteId,
                                     valor, titulo, descricao)))
@@ -4352,7 +4432,7 @@ public class MainActivity extends Activity {
             return;
         }
         Db.Pagamento pg = gerarCobranca(lancamentoId, pedidoMarketId, clienteId, valor);
-        dialogoCobranca(pg, titulo, descricao);
+        if (pg != null) dialogoCobranca(pg, titulo, descricao);
     }
 
     private String mensagemCobranca(Db.Pagamento pg, String descricao) {
@@ -4433,7 +4513,7 @@ public class MainActivity extends Activity {
         form.addView(texto("O dinheiro cai direto na sua conta. Quando a pessoa "
                 + "pagar, confira no seu banco e toque em \"Confirmar recebimento\" "
                 + "— aí o Erpocket dá baixa e o valor entra no seu lucro. "
-                + "(Confirmação automática chega na fase Pro.)",
+                + "(Confirmação automática é roteiro, sem data.)",
                 12, false, ON_SURFACE_VARIANT));
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
@@ -4450,6 +4530,7 @@ public class MainActivity extends Activity {
                 confirmarRecebimento(pg);
             });
             dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (barrarSomenteLeitura()) return;
                 db.cancelarPagamento(pg.id);
                 aviso("Cobrança cancelada.");
                 dlg.dismiss();
@@ -4468,10 +4549,12 @@ public class MainActivity extends Activity {
                         + "de confirmar. Confirmando, o Erpocket dá baixa e o valor "
                         + "entra no seu lucro.")
                 .setPositiveButton("Sim, recebi ✓", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
                     db.confirmarPagamento(pg.id, null);
                     darBaixaDaCobranca(pg);
                 })
                 .setNeutralButton("Anexar comprovante e confirmar", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
                     pagamentoComprovanteId = pg.id;
                     escolherComprovante();
                 })
@@ -4490,14 +4573,19 @@ public class MainActivity extends Activity {
             }
             aviso("Recebido! ✓");
         } else if (pg.clienteId > 0) {
-            db.darBaixaCliente(pg.clienteId);
-            aviso("Recebido! Contas do cliente baixadas. 🎉");
+            double baixado = db.darBaixaClienteAteValor(pg.clienteId, pg.valor);
+            if (baixado < pg.valor - 0.005)
+                aviso("Recebido! Baixei " + brl(baixado) + " de " + brl(pg.valor)
+                        + " — o restante ficou em aberto pra você conferir.");
+            else
+                aviso("Recebido! Contas do cliente baixadas. 🎉");
         } else {
             aviso("Recebido! ✓");
         }
         mostrar(telaAtual);
     }
     private void escolherComprovante() {
+        if (barrarSomenteLeitura()) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -4649,9 +4737,23 @@ public class MainActivity extends Activity {
                 .setItems(opcoes, (d, qual) -> {
                     String escolha = opcoes[qual];
                     if (escolha.startsWith("Pix para a chave")) {
+                        if (barrarSomenteLeitura()) return;
+                        String erroChave = erroChavePix(f.chavePix);
+                        if (erroChave != null) {
+                            aviso("Confira a chave Pix de " + f.nome + ": " + erroChave);
+                            return;
+                        }
                         String txid = "ERP" + System.currentTimeMillis();
-                        String codigo = Pix.copiaECola(f.chavePix.trim(), f.nome,
-                                cidadePix(), l.valor, txid);
+                        String codigo;
+                        try {
+                            codigo = Pix.copiaECola(f.chavePix.trim(), f.nome,
+                                    cidadePix(), l.valor, txid);
+                        } catch (RuntimeException e) {
+                            aviso("Não consegui gerar o Pix com a chave de " + f.nome
+                                    + ". Confira a chave no cadastro do fornecedor "
+                                    + "e tente de novo.");
+                            return;
+                        }
                         registrarEDirecionarPagamento(l, "pagamento_pix", codigo, txid);
                     } else if (escolha.startsWith("Colar Pix")) {
                         dialogoColarCodigo(l, true);
@@ -4745,6 +4847,7 @@ public class MainActivity extends Activity {
     }
     private void registrarEDirecionarPagamento(Db.Lancamento l, String tipo,
                                                String codigo, String txid) {
+        if (barrarSomenteLeitura()) return;
         Db.Pagamento pg = new Db.Pagamento();
         pg.lancamentoId = l.id;
         pg.tipo = tipo;
@@ -4844,12 +4947,14 @@ public class MainActivity extends Activity {
                         + "\n\nSe o pagamento foi feito no banco, confirmo aqui e "
                         + "dou baixa na conta.")
                 .setPositiveButton("Sim, dar baixa ✓", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
                     db.confirmarPagamento(pg.id, null);
                     if (l != null) db.avancarEtapa(l.id, "concluido");
                     aviso("Pago e baixado! ✓");
                     mostrar(telaAtual);
                 })
                 .setNeutralButton("Anexar comprovante e dar baixa", (d, w) -> {
+                    if (barrarSomenteLeitura()) return;
                     pagamentoComprovanteId = pg.id;
                     escolherComprovante();
                 })
@@ -4893,12 +4998,16 @@ public class MainActivity extends Activity {
                     View esp = espaco(0);
                     esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
                     lb.addView(esp);
-                    lb.addView(pill("Já paguei, dar baixa", SURFACE, PRIMARY, v -> {
-                        db.confirmarPagamento(pg.id, null);
-                        db.avancarEtapa(l.id, "concluido");
-                        aviso("Pago e baixado! ✓");
-                        mostrar("contas");
-                    }));
+                    lb.addView(pill("Já paguei, dar baixa", SURFACE, PRIMARY, v ->
+                                confirmarBaixa("Dar baixa nesta conta?",
+                                        l.descricao + " • " + brl(pg.valor) + "\n\n"
+                                                + "Confirme só se o pagamento já saiu da sua conta.",
+                                        () -> {
+                                            db.confirmarPagamento(pg.id, null);
+                                            db.avancarEtapa(l.id, "concluido");
+                                            aviso("Pago e baixado! ✓");
+                                            mostrar("contas");
+                                        })));
                 }
                 c.addView(rolavel(lb));
             }
@@ -4979,6 +5088,7 @@ public class MainActivity extends Activity {
         }
         Uri uri = dados.getData();
         if (req == REQ_COMPROVANTE) {
+            if (barrarSomenteLeitura()) { pagamentoComprovanteId = 0; return; }
             Db.Pagamento pg = db.pagamentoPorId(pagamentoComprovanteId);
             pagamentoComprovanteId = 0;
             if (pg == null) return;
@@ -5005,6 +5115,7 @@ public class MainActivity extends Activity {
                 aviso("Não consegui anexar o comprovante. Tente outro arquivo.");
             }
         } else if (req == REQ_ANEXO) {
+            if (barrarSomenteLeitura()) return;
             Db.Lancamento l = db.lancamentoPorId(contaDetalheId);
             if (l == null) return;
             try {
@@ -5040,6 +5151,7 @@ public class MainActivity extends Activity {
                 dialogoReset2(); // backup guardado; segue o reset
             }
         } else if (req == REQ_IMPORTAR) {
+            if (barrarSomenteLeitura()) return;
             try {
                 String texto = lerTexto(uri);
                 importacaoPendente = Backup.ler(texto); // valida tudo antes
@@ -5104,6 +5216,7 @@ public class MainActivity extends Activity {
                 .show();
     }
     private void dialogoReset2() {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -5161,6 +5274,7 @@ public class MainActivity extends Activity {
         dlg.show();
     }
     private void executarReset(boolean comExemplos) {
+        if (barrarSomenteLeitura()) return;
         db.apagarTudo();
         // anexos internos e backups temporários fora também
         apagarPasta(pastaAnexos());
@@ -5221,6 +5335,7 @@ public class MainActivity extends Activity {
                 .show();
     }
     private void aplicarImportacao() {
+        if (barrarSomenteLeitura()) return;
         Backup.Dados d = importacaoPendente;
         importacaoPendente = null;
         if (d == null) return;

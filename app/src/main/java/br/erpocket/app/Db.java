@@ -555,6 +555,27 @@ public class Db extends SQLiteOpenHelper {
         getWritableDatabase().update("lancamentos", v,
                 "cliente_id=? AND tipo='receita' AND pago=0", new String[]{String.valueOf(clienteId)});
     }
+    /**
+     * Baixa do cliente limitada ao valor da cobrança (v0.8.1): baixa os
+     * lançamentos em aberto mais antigos, inteiros, até somar no máximo
+     * valorMaximo. Fiado criado depois da cobrança não entra se os mais
+     * antigos já preenchem o valor; lançamento que estouraria o teto
+     * fica em aberto. Retorna quanto foi baixado.
+     */
+    public double darBaixaClienteAteValor(long clienteId, double valorMaximo) {
+        List<Lancamento> abertos = new ArrayList<>();
+        for (Lancamento l : lancamentos())
+            if (l.clienteId == clienteId && "receita".equals(l.tipo) && !l.pago)
+                abertos.add(l);
+        abertos.sort((a, b) -> Long.compare(a.id, b.id)); // mais antigos primeiro
+        double baixado = 0;
+        for (Lancamento l : abertos) {
+            if (baixado + l.valor > valorMaximo + 0.005) break;
+            avancarEtapa(l.id, "concluido");
+            baixado += l.valor;
+        }
+        return baixado;
+    }
     public void darBaixaSemCliente() {
         ContentValues v = new ContentValues(); v.put("pago", 1); v.put("etapa", "concluido");
         getWritableDatabase().update("lancamentos", v,

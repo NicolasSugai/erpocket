@@ -1,4 +1,4 @@
-# Erpocket — ERP simples e grátis para autônomos e MEI
+# Erpocket — ERP simples para autônomos e MEI (grátis por 12 meses para selecionados)
 
 ### O ERP de bolso do autônomo: quanto sobrou pra você este mês?
 
@@ -39,9 +39,13 @@ O acesso antecipado é **gratuito por 12 meses** para os selecionados.
 Ao fim desse período, **seus dados continuam consultáveis e
 exportáveis** — nada se perde.
 
-Requer Android. A internet é usada só para confirmar conta e plano;
-no dia a dia, o app trabalha offline com os dados no aparelho.
-Dúvidas: WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
+Requer **Android 7 ou superior**. Nesta fase, a entrega é **fora da
+Play Store**: após a aprovação, você recebe o arquivo do app direto e
+instala no aparelho. A internet é usada só para confirmar conta e
+plano — offline, o app trabalha por até 30 dias sem revalidar o plano
+(e nunca além do vencimento dele), com os dados no aparelho.
+Suporte direto com o Nicolas, em dias úteis (resposta em até 2 dias
+úteis): WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
 [devsugainicolasd@gmail.com](mailto:devsugainicolasd@gmail.com).
 
 > O código-fonte continua público e aberto (licença MIT, veja abaixo):
@@ -58,7 +62,9 @@ Dúvidas: WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
 ## O que ele faz hoje (para quem está no acesso antecipado)
 
 - **"Sobrou pra mim este mês"** na tela inicial, com meta do mês,
-  faturamento, custos, a receber e margem média (Hoje / 7 dias / Este mês)
+  faturamento, custos, a receber e margem média (Hoje / 7 dias / Este
+  mês). Lucro livre = o que entrou − o que saiu, pelo que você lança:
+  lance também suas compras e despesas pra conta fechar
 - **Lançamento rápido:** venda, serviço ou despesa numa tela só, com
   sugestão de preço por margem e formas de pagamento (Pix, cartão,
   dinheiro). Venda **fiado** é pelo botão **Vender** do Catálogo, com
@@ -72,8 +78,9 @@ Dúvidas: WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
   liberar → pago/recebido, em linguagem simples
 - **Pix de verdade, sem gateway:** cadastre sua chave e o app gera a
   cobrança (QR + copia e cola) nas vendas, contas e pedidos — o
-  dinheiro cai direto na sua conta e você confirma o recebimento no
-  app, que dá baixa no caixa. Para pagar, ele confere o Pix do
+  dinheiro cai direto na sua conta — sem taxa do Erpocket (seu banco
+  pode cobrar as taxas dele) — e você confirma o recebimento no app,
+  que dá baixa no caixa. Para pagar, ele confere o Pix do
   fornecedor ou a linha digitável do boleto, copia e abre o app do
   seu banco. Recibo/cobrança em PDF com QR incluso
 - **Pedidos com vários itens**, do catálogo ou avulsos, com total calculado
@@ -87,34 +94,43 @@ Dúvidas: WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
   notificação diária local
 - **Marketplace (manual, por enquanto):** estrutura de pedidos pronta e
   importação manual (formulário ou JSON/CSV). A conexão automática com
-  Mercado Livre/Shopee ainda **não** existe — está no roadmap do Pro
+  Mercado Livre/Shopee ainda **não** existe e hoje **não** faz parte do
+  Pro — é roteiro, sem data
 - **Backup em arquivo:** exporte e importe quando trocar de celular
   (veja "Seus dados" abaixo)
 
 ## Acesso antecipado vs. Pro
 
-| | **Acesso antecipado (grátis para selecionados, 12 meses)** | **Pro — R$ 14,90/mês (em breve)** |
+| | **Acesso antecipado (grátis para selecionados, 12 meses)** | **Pro — R$ 14,90/mês ou R$ 149/ano, assinável via Pix hoje** |
 |---|---|---|
-| Uso local completo no celular | ✅ | ✅ |
+| Uso local completo no celular | ✅ | ✅ acesso completo ao app atual pelo período contratado |
 | Vendas, estoque, clientes, financeiro | ✅ sem limite de pedidos | ✅ |
 | Radar MEI, precificação, fiado | ✅ | ✅ |
 | Backup manual em arquivo | ✅ | ✅ |
-| Conta, nuvem e sincronização entre aparelhos | — | 🔜 planejado |
-| Backup automático | — | 🔜 planejado |
-| Pedidos Mercado Livre/Shopee automáticos | manual | 🔜 planejado |
+| Conta própria com login | ✅ | ✅ |
+| Nuvem e sincronização entre aparelhos | — | — ainda não incluído (roteiro, sem data) |
+| Backup automático | — | — ainda não incluído (roteiro, sem data) |
+| Pedidos Mercado Livre/Shopee automáticos | manual | manual — automático ainda não incluído (roteiro, sem data) |
 | Cobrança Pix gerada no app (confirmação manual) | ✅ | ✅ |
-| Baixa automática da cobrança Pix | — | 🔜 planejado |
-| Nota fiscal | — | 🔜 planejado, depois dos primeiros pagantes |
-| Suporte | Issues do GitHub | prioritário (planejado) |
+| Baixa automática da cobrança Pix e boleto registrado | — | — ainda não incluídos (roteiro, sem data) |
+| Nota fiscal | — | — ainda não incluída (roteiro, sem data) |
+| Suporte | direto com o Nicolas (WhatsApp/e-mail, dias úteis, resposta em até 2 dias úteis) | direto com o Nicolas (WhatsApp/e-mail, dias úteis, resposta em até 2 dias úteis) |
 
 **Transparência:** para os selecionados, o acesso antecipado é
-**gratuito por 12 meses** e nada está sendo cobrado hoje. O plano Pro
-**ainda não existe**; o preço planejado é **R$ 14,90/mês** (ou
-R$ 149/ano), pagando só o que tem custo recorrente pra manter (nuvem,
-integrações, nota). Ao fim dos 12 meses, seus dados continuam
-consultáveis e exportáveis — nada se perde.
+**gratuito por 12 meses**. O plano Pro **já pode ser assinado via Pix**
+(**R$ 14,90/mês** ou **R$ 149/ano**; quem veio do Acesso Antecipado
+paga 50% no primeiro ano — **R$ 74,50** no plano anual): ele mantém o
+acesso completo ao app atual pelo período contratado e cobre a
+manutenção do app e da conta. Nuvem/sincronização, backup automático,
+pedidos automáticos de marketplace, baixa automática Pix, boleto
+registrado e nota fiscal **ainda não fazem parte do Pro** — são
+roteiro, sem data, e só serão cobrados como recurso quando existirem.
+Ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis
+(com a conta logada) — nada se perde; importar/restaurar backup exige
+plano ativo, e a contagem dos dias fica nas Configurações, sem aviso
+automático antes de vencer.
 
-**Quer pedir acesso antecipado?** Cadastre-se na
+**Quer pedir acesso antecipado ou assinar o Pro?** Cadastre-se na
 [página do Erpocket](https://nicolassugai.github.io/erpocket/#acesso)
 ou fale com o Nicolas no WhatsApp
 [+55 11 97043-5556](https://wa.me/5511970435556) /
@@ -127,7 +143,7 @@ Planos de entrada de ERPs conhecidos, consultados em **nov–dez/2026**
 
 | ERP | Plano de entrada (nov–dez/2026) |
 |---|---:|
-| **Erpocket** | **Grátis para selecionados** (acesso antecipado, 12 meses) · Pro planejado: **R$ 14,90/mês** |
+| **Erpocket** | **Grátis por 12 meses para selecionados** (acesso antecipado) · Pro assinável via Pix: **R$ 14,90/mês** (R$ 74,50 no 1º ano anual de quem veio do antecipado) |
 | Bling (Cobalto) | ~R$ 60/mês |
 | Olist/Tiny (Avance) | ~R$ 66/mês |
 | Conta Azul (MEI) | ~R$ 179,90/mês |
@@ -140,22 +156,27 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
 ## Seus dados: offline, backup e segurança
 
 - **Offline no dia a dia:** vendas, clientes e financeiro ficam
-  **só no seu celular** (banco local) nesta fase. A internet entra
-  só para confirmar sua conta e o plano de tempos em tempos —
+  **só no seu celular** (banco local) nesta fase, por até **30 dias
+  sem revalidar o plano** (e nunca além do vencimento dele). Depois
+  disso, a internet entra uma vez para revalidar conta e plano —
   funciona na feira, na rua e na entrega, sem internet.
 - **Ninguém vê seus dados do negócio** — nem o desenvolvedor. Não há
   rastreamento nem envio dos dados do negócio nesta versão; o servidor
   guarda só sua conta e o plano.
-- **Backup é com você (por enquanto):** em **Configurações → Backup**,
-  exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` e guarde onde
-  quiser (Drive, WhatsApp pra você mesmo, e-mail). No celular novo, é só
-  importar. **Faça isso de tempos em tempos** — se o celular quebrar sem
-  backup, os dados vão junto. Backup automático na nuvem é justamente o
-  coração do Pro planejado.
+- **Backup é com você (por enquanto):** com a conta logada, em
+  **Configurações → Backup**, exporte um arquivo
+  `erpocket-backup-AAAA-MM-DD.json` e guarde onde quiser (Drive,
+  WhatsApp pra você mesmo, e-mail). No celular novo, importar/restaurar
+  exige plano ativo. O arquivo é JSON **sem senha** e inclui sua chave
+  Pix — **guarde em lugar seguro**, porque quem tiver o arquivo
+  consegue ler os dados. **Faça isso de tempos em tempos** — se o
+  celular quebrar sem backup, os dados vão junto. Backup automático na
+  nuvem é roteiro, sem data, e hoje não faz parte do Pro.
 - **Código aberto:** você pode auditar tudo neste repositório (MIT).
   Seus dados são seus, com exportação completa a qualquer momento —
   inclusive ao fim dos 12 meses de acesso antecipado, quando eles
-  continuam consultáveis e exportáveis.
+  continuam consultáveis e exportáveis com a conta logada (importar
+  exige plano ativo).
 
 ## Perguntas frequentes
 
@@ -167,31 +188,40 @@ e-mail uma senha temporária, trocada no primeiro acesso.
 
 **Quanto custa?**
 Para os selecionados, o acesso antecipado é **gratuito por 12 meses**,
-sem limite de pedidos. O plano pago (Pro, R$ 14,90/mês) ainda não
-existe; quando existir, será só para serviços na nuvem (sync, backup
-automático, marketplace, nota). Ao fim dos 12 meses, seus dados
-continuam consultáveis e exportáveis.
+sem limite de pedidos. O Pro (R$ 14,90/mês ou R$ 149/ano; R$ 74,50 no
+primeiro ano anual de quem veio do antecipado) já pode ser assinado
+via Pix e mantém o acesso completo ao app atual pelo período
+contratado. Nuvem/sync, backup automático, marketplace automático,
+baixa automática Pix, boleto registrado e nota fiscal ainda não fazem
+parte dele — roteiro, sem data. Ao fim dos 12 meses, seus dados
+continuam consultáveis e exportáveis com a conta logada.
 
 **Preciso de internet para usar?**
-No dia a dia, não. A internet é só para entrar na conta e confirmar o
-plano de tempos em tempos; o trabalho continua offline no celular.
+No dia a dia, não: o trabalho continua offline no celular por até 30
+dias sem revalidar o plano (nunca além do vencimento dele). A internet
+entra no login e nessa revalidação.
 
 **Funciona no iPhone?**
-Ainda não — hoje é Android. Uma versão web instalável (PWA) está no
-roadmap depois da nuvem; sem promessa de data.
+Ainda não — hoje é **Android 7 ou superior**, com entrega fora da
+Play Store nesta fase (arquivo direto após a aprovação). Uma versão web
+instalável (PWA) está no roteiro; sem promessa de data.
 
 **Ele emite nota fiscal?**
-Ainda não. Está no roadmap do Pro, depois dos primeiros pagantes, porque
-nota exige provedor pago e suporte dedicado. Não prometemos o que ainda
-não entregamos.
+Ainda não — e hoje ela não faz parte do Pro. Está no roteiro, sem
+data, porque nota exige provedor pago e suporte dedicado; só será
+cobrada como recurso quando existir. Não prometemos o que ainda não
+entregamos.
 
 **Ele conecta no Mercado Livre/Shopee automaticamente?**
 Ainda não. Hoje dá pra lançar/importar pedidos manualmente e tratar tudo
-no app. A conexão automática (Mercado Livre primeiro) é item do Pro.
+no app. A conexão automática (Mercado Livre primeiro) é roteiro sem
+data — hoje não faz parte do Pro.
 
 **E se eu trocar de celular?**
-Exporte o backup em Configurações → Backup no aparelho antigo e importe
-no novo. Leva catálogo, clientes, lançamentos e ajustes.
+Com a conta logada, exporte o backup em Configurações → Backup no
+aparelho antigo e importe no novo (importar exige plano ativo). Leva
+catálogo, clientes, lançamentos e ajustes. O arquivo é JSON sem senha
+e inclui sua chave Pix — guarde em lugar seguro.
 
 **Serve pra quem é MEI? E pra quem ainda não é?**
 Serve pros dois. O radar acompanha o limite anual do MEI e avisa antes
@@ -205,13 +235,16 @@ quem vende. O código é aberto e o desenvolvimento é público neste repo.
 
 ## Roadmap (honesto, sem data prometida)
 
-1. **Agora:** acesso antecipado para selecionados (grátis por 12 meses),
+1. **Agora:** acesso antecipado para selecionados (grátis por 12 meses)
+   e Pro assinável via Pix mantendo o acesso completo ao app atual;
    correções a partir de feedback de quem vende de verdade
-2. **Depois:** conta + nuvem + sincronização + backup automático
-   (coração do Pro)
-3. **Em seguida:** pedidos automáticos do Mercado Livre, depois Shopee;
-   cobrança Pix com baixa automática
-4. **Com pagantes:** nota fiscal via provedor, versão web/PWA
+2. **Roteiro, sem data:** nuvem + sincronização + backup automático
+3. **Roteiro, sem data:** pedidos automáticos do Mercado Livre, depois
+   Shopee; cobrança Pix com baixa automática e boleto registrado
+4. **Roteiro, sem data:** nota fiscal via provedor, versão web/PWA
+
+Os itens de roteiro ainda não fazem parte do Pro e só serão cobrados
+como recurso quando existirem.
 
 Detalhes técnicos em [docs/PLANO.md](docs/PLANO.md) e histórico em
 [CHANGELOG.md](CHANGELOG.md).
@@ -221,8 +254,9 @@ Detalhes técnicos em [docs/PLANO.md](docs/PLANO.md) e histórico em
 Achou um bug, travou em alguma tela ou quer um recurso? Abra uma
 **[issue](https://github.com/NicolasSugai/erpocket/issues)** — especialmente
 se você vende de verdade: conte o que você vende e onde travou. É esse
-feedback que decide o que entra na próxima versão. Para pedir acesso
-antecipado ou falar direto com o Nicolas: WhatsApp
+feedback que decide o que entra na próxima versão. Suporte é direto com
+o Nicolas, em dias úteis (resposta em até 2 dias úteis) — para pedir
+acesso antecipado, assinar o Pro ou falar com ele: WhatsApp
 [+55 11 97043-5556](https://wa.me/5511970435556) ou
 [devsugainicolasd@gmail.com](mailto:devsugainicolasd@gmail.com).
 

@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.8.1] - 2026-12-15
+
+Correções da auditoria de dignidade (textos honestos + código):
+
+- **Pro descrito como ele é hoje**: assinável via Pix, mantém o
+  acesso completo ao app atual pelo período contratado; nuvem/sync,
+  backup automático, marketplace automático, baixa automática Pix,
+  boleto registrado e nota fiscal ainda **não** fazem parte dele —
+  roteiro, sem data, só cobrados como recurso quando existirem.
+  50% no 1º ano de quem veio do antecipado = **R$ 74,50** no anual
+- Precisões: grátis qualificado (12 meses, selecionados), offline
+  até 30 dias sem revalidar, sem aviso automático de vencimento
+  (contagem nas Configurações), exportar com conta logada / importar
+  com plano ativo, backup JSON sem senha (guardar seguro), Android
+  7+ com entrega fora da Play Store nesta fase, "sem taxa do
+  Erpocket" (o banco pode cobrar) e lucro livre = entrou − saiu pelo
+  que você lança
+- **Somente-leitura sem furos**: pular etapas, dar baixa no
+  histórico, cancelar cobrança, gerar cobrança em PDF, confirmação
+  ao voltar do banco e anexo/comprovante agora respeitam a trava
+- **Confirmação antes de dar baixa** nos toques principais
+- Chave Pix longa demais não crasha mais: validação no cadastro e
+  no uso, com mensagem em pt-BR; cobrança guardada só é reusada se
+  a chave atual for a mesma, e confirmar cobrança por cliente baixa
+  no máximo o valor da cobrança (fiado novo não entra junto)
+- Troca de senha só conclui com confirmação do servidor (RPC
+  `marcar_senha_trocada`); senha nova igual à temporária é recusada.
+  Backend: privilégio por coluna em `perfis` — usuário não muda
+  `status`/`deve_trocar_senha` (ver `supabase/`)
+- `allowBackup=false`: o Auto Backup do Android não copia dados nem
+  a chave Pix pra nuvem do Google; trocar de aparelho é pelo backup
+  JSON exportável
+- Pendências conhecidas (próxima rodada): editar/excluir
+  lançamento, data de baixa dentro do mês e anexos no backup
+
 ## [0.8.0] - 2026-12-15
 
 Conta e planos de verdade (Supabase), acesso só para aprovados:

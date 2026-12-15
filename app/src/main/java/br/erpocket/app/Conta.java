@@ -31,7 +31,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Conta e plano (v0.8) — Supabase Auth + RPC meu_plano.
+ * Conta e plano (v0.8.1) — Supabase Auth + RPC meu_plano.
  *
  * Acesso só para aprovados: não há cadastro no app (cadastro público
  * desligado no backend). O Nicolas aprova, a pessoa recebe e-mail +
@@ -94,6 +94,13 @@ public class Conta {
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
+
+    // Só em memória (nunca gravado): senha usada no login atual, pra
+    // impedir trocar a temporária por ela mesma; e senha já alterada
+    // aguardando a confirmação da flag no servidor (retry sem refazer
+    // a troca). Limpos ao sair/bloquear e ao concluir a troca.
+    private volatile String senhaDoLoginAtual = "";
+    private volatile String senhaAlteradaAguardandoConfirmacao = "";
 
     public Conta(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
@@ -312,6 +319,9 @@ public class Conta {
             return "Sua sessão expirou. Entre de novo com e-mail e senha.";
         if (codigoHttp == 429 || e.contains("rate"))
             return "Muitas tentativas seguidas. Espere um minutinho e tente de novo.";
+        if (e.contains("same_password") || e.contains("different from the old"))
+            return "A nova senha precisa ser diferente da senha atual "
+                    + "(inclusive da temporária). Escolha outra.";
         if (e.contains("weak_password") || e.contains("password"))
             return "Essa senha é fraca demais. Use pelo menos 8 caracteres, "
                     + "com letras e números.";
@@ -343,6 +353,8 @@ public class Conta {
                 Resposta r = http("POST", "/auth/v1/token?grant_type=password", corpo, null);
                 if (r.codigo >= 400) { erro(cb, mensagemErro(r.codigo, r.corpo)); return; }
                 salvarSessao(new JSONObject(r.corpo), email);
+                senhaDoLoginAtual = senha;
+                senhaAlteradaAguardandoConfirmacao = "";
                 Plano p = buscarPlano();
                 salvarPlano(p);
                 ok(cb, p);
@@ -416,24 +428,69 @@ public class Conta {
         return "null".equals(v) ? "" : v;
     }
 
-    /** Troca de senha (obrigatória no 1º acesso) + limpa a flag no perfil. */
+    /**
+     * Troca de senha (obrigatória no 1º acesso) + limpa a flag no
+     * perfil pela RPC marcar_senha_trocada (security definer: o
+     * usuário não tem UPDATE direto em deve_trocar_senha/status).
+     * Só finge sucesso se o servidor confirmar: se a senha mudar mas
+     * a confirmação falhar, avisa e o retry (mesma senha) só repete
+     * a confirmação, sem trocar a senha de novo.
+     */
     public void trocarSenha(String novaSenha, Callback cb) {
+        boolean jaAlterada = novaSenha != null
+                && novaSenha.equals(senhaAlteradaAguardandoConfirmacao);
+        if (!jaAlterada && novaSenha != null
+                && !senhaDoLoginAtual.isEmpty()
+                && novaSenha.equals(senhaDoLoginAtual)) {
+            erro(cb, "A nova senha precisa ser diferente da senha "
+                    + "temporária. Escolha outra.");
+            return;
+        }
         emBackground(() -> {
             try {
                 garantirAccessToken();
-                JSONObject corpo = new JSONObject();
-                corpo.put("password", novaSenha);
-                Resposta r = http("PUT", "/auth/v1/user", corpo, accessToken());
-                if (r.codigo >= 400) { erro(cb, mensagemErro(r.codigo, r.corpo)); return; }
-                // marca no perfil que a senha temporária já foi trocada
-                String uid = prefs().getString("uid", "");
-                if (!uid.isEmpty()) {
-                    JSONObject patch = new JSONObject();
-                    patch.put("deve_trocar_senha", false);
-                    http("PATCH", "/rest/v1/perfis?id=eq." + uid, patch, accessToken());
+                if (!jaAlterada) {
+                    JSONObject corpo = new JSONObject();
+                    corpo.put("password", novaSenha);
+                    Resposta r = http("PUT", "/auth/v1/user", corpo, accessToken());
+                    if (r.codigo >= 400) { erro(cb, mensagemErro(r.codigo, r.corpo)); return; }
+                    senhaAlteradaAguardandoConfirmacao = novaSenha;
                 }
-                Plano p = buscarPlano();
-                p.deveTrocarSenha = false; // mesmo se o PATCH atrasar
+                Resposta rpc = http("POST", "/rest/v1/rpc/marcar_senha_trocada",
+                        new JSONObject(), accessToken());
+                if (rpc.codigo == 401) throw new SessaoExpirada();
+                if (rpc.codigo >= 400) {
+                    erro(cb, "Sua senha foi alterada, mas não consegui confirmar "
+                            + "a troca no servidor. Confira a internet e toque em "
+                            + "\"Salvar minha senha\" de novo, com a mesma senha — "
+                            + "não precisa inventar outra.");
+                    return;
+                }
+                if (!"true".equals(rpc.corpo.trim())) {
+                    erro(cb, "Sua senha foi alterada, mas não achei seu perfil "
+                            + "para confirmar a troca. Fale com a gente pelo "
+                            + "WhatsApp que resolvemos — sua senha nova já vale.");
+                    return;
+                }
+                Plano p;
+                try {
+                    p = buscarPlano();
+                } catch (SessaoExpirada ex) {
+                    throw ex;
+                } catch (Exception ex) {
+                    erro(cb, "Sua senha foi alterada, mas não consegui confirmar "
+                            + "seu plano agora. Confira a internet e toque em "
+                            + "\"Salvar minha senha\" de novo, com a mesma senha.");
+                    return;
+                }
+                if (p.deveTrocarSenha) {
+                    erro(cb, "Sua senha foi alterada, mas o servidor ainda pede "
+                            + "a troca. Toque em \"Salvar minha senha\" de novo, "
+                            + "com a mesma senha; se repetir, fale com a gente.");
+                    return;
+                }
+                senhaAlteradaAguardandoConfirmacao = "";
+                senhaDoLoginAtual = "";
                 salvarPlano(p);
                 ok(cb, p);
             } catch (SessaoExpirada ex) {
@@ -457,6 +514,8 @@ public class Conta {
     public void bloquear() { limparSessao(false); }
 
     private void limparSessao(boolean esquecerEmail) {
+        senhaDoLoginAtual = "";
+        senhaAlteradaAguardandoConfirmacao = "";
         SharedPreferences.Editor e = prefs().edit();
         e.remove("access").remove("refresh").remove("access_expira_em")
          .remove("uid").remove("plano_json");
