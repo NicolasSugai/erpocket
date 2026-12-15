@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Erpocket — painel admin</title>
+<!--
+  Painel admin do Erpocket (aprovação de acesso).
+  Sem segredo aqui: a publishable key é pública por desenho
+  (a mesma do app). Quem protege é o login + RLS (eh_admin)
+  + a Edge Function aprovar-acesso, que valida o admin no
+  servidor antes de criar conta. A service_role nunca vem
+  pra esta página.
+-->
+<style>
+  :root{
+    --bg:#F7F3EC; --surface:#FFFBF4; --ink:#1E1B16; --muted:#55504A;
+    --primary:#006B5E; --primary-dark:#00463D; --mint-soft:#DDF0E9;
+    --orange:#F57A12; --border:#E4DCCB; --danger:#B3261E;
+    --shadow:0 12px 32px -16px rgba(30,27,22,.28);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    line-height:1.55;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 18px 64px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+  .logo{width:44px;height:44px;border-radius:13px;flex:none;
+    background:linear-gradient(140deg,#00806F,var(--primary-dark));
+    color:#fff;display:grid;place-items:center;font-weight:800;font-size:1.3rem}
+  h1{font-size:1.5rem;margin:0}
+  .sub{color:var(--muted);margin:2px 0 22px}
+  .card{background:var(--surface);border:1px solid var(--border);
+    border-radius:18px;padding:22px;box-shadow:var(--shadow);margin-bottom:16px}
+  label{display:block;font-weight:600;font-size:.92rem;margin:12px 0 5px}
+  input,select,textarea{width:100%;padding:12px 14px;border:1.5px solid var(--border);
+    border-radius:12px;background:#fff;color:var(--ink);font:inherit}
+  textarea{min-height:190px;resize:vertical}
+  button{font:inherit;font-weight:700;cursor:pointer;border:none;
+    border-radius:999px;padding:12px 22px}
+  button:disabled{opacity:.55;cursor:wait}
+  .btn{background:var(--primary);color:#fff}
+  .btn:hover:not(:disabled){background:var(--primary-dark)}
+  .btn-ghost{background:transparent;color:var(--primary-dark);
+    border:2px solid var(--primary)}
+  .btn-recusar{background:transparent;color:var(--danger);
+    border:2px solid var(--danger)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .row .spacer{flex:1}
+  .erro{background:#FDECEA;border:1px solid #F3B8B2;color:#7A1A14;
+    border-radius:14px;padding:14px 16px;margin-bottom:16px}
+  .ok{background:var(--mint-soft);border:1px solid #A9D8C6;color:var(--primary-dark);
+    border-radius:14px;padding:14px 16px;margin-bottom:16px}
+  .oculto{display:none}
+  .sol h3{margin:0 0 4px;font-size:1.1rem}
+  .sol .meta{color:var(--muted);font-size:.92rem;margin:0}
+  .sol .vende{margin:10px 0 14px}
+  .tag{display:inline-block;background:var(--mint-soft);color:var(--primary-dark);
+    font-size:.78rem;font-weight:700;border-radius:999px;padding:2px 10px;margin-left:8px;
+    vertical-align:middle}
+  .tag.recusada{background:#FDECEA;color:var(--danger)}
+  a.wa{display:inline-block;background:#1FA855;color:#fff;font-weight:700;
+    text-decoration:none;border-radius:999px;padding:12px 22px}
+  .tiny{color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">E</div>
+    <h1>Painel admin — Erpocket</h1>
+  </header>
+  <p class="sub">Solicitações de Acesso Antecipado. Aprovar cria a conta,
+    libera 3 meses e gera a mensagem pronta pra enviar.</p>
+
+  <div id="aviso" class="oculto" role="alert"></div>
+
+  <!-- LOGIN -->
+  <section id="tela-login" class="card">
+    <h2 style="margin-top:0">Entrar</h2>
+    <label for="login-email">Seu e-mail de admin</label>
+    <input id="login-email" type="email" autocomplete="username"
+           value="devsugainicolasd@gmail.com">
+    <label for="login-senha">Sua senha</label>
+    <input id="login-senha" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:18px">
+      <button id="btn-entrar" class="btn" type="button">Entrar</button>
+    </div>
+    <p class="tiny">A sessão fica só nesta aba (sessionStorage) e some ao fechar.</p>
+  </section>
+
+  <!-- PAINEL -->
+  <section id="tela-painel" class="oculto">
+    <div class="card">
+      <div class="row">
+        <label for="filtro" style="margin:0">Mostrar</label>
+        <select id="filtro" style="width:auto">
+          <option value="pendente" selected>Pendentes</option>
+          <option value="aprovada">Aprovadas</option>
+          <option value="recusada">Recusadas</option>
+        </select>
+        <button id="btn-atualizar" class="btn-ghost" type="button">Atualizar</button>
+        <span class="spacer"></span>
+        <span id="quem" class="tiny"></span>
+        <button id="btn-sair" class="btn-ghost" type="button">Sair</button>
+      </div>
+    </div>
+
+    <div id="resultado" class="card oculto">
+      <h2 style="margin-top:0">Mensagem pronta</h2>
+      <p id="resultado-aviso" class="tiny oculto"></p>
+      <textarea id="mensagem" readonly></textarea>
+      <div class="row" style="margin-top:14px">
+        <button id="btn-copiar" class="btn" type="button">Copiar mensagem</button>
+        <a id="link-wa" class="wa oculto" target="_blank" rel="noopener">Enviar no WhatsApp</a>
+      </div>
+      <p class="tiny">Confira antes de enviar. A senha temporária só aparece aqui,
+        nesta resposta — se fechar sem copiar, redefina em
+        Supabase → Authentication → Users.</p>
+    </div>
+
+    <div id="lista"></div>
+    <p id="vazio" class="tiny oculto">Nenhuma solicitação neste filtro.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var SUPABASE_URL = "https://xqvlordqozyhqsvzovcb.supabase.co";
+  // Publishable key: pública por desenho (a mesma embutida no app).
+  var SUPABASE_KEY = "sb_publishable_8K_oHbfDS1PnuesJyIssdw_tkmGHTsN";
+  var ADMIN_EMAIL = "devsugainicolasd@gmail.com";
+
+  var $ = function(id){ return document.getElementById(id); };
+  var sessao = null;
+  try { sessao = JSON.parse(sessionStorage.getItem("erpocket-admin") || "null"); } catch(e){}
+
+  function salvarSessao(){
+    if (sessao) sessionStorage.setItem("erpocket-admin", JSON.stringify(sessao));
+    else sessionStorage.removeItem("erpocket-admin");
+  }
+  function aviso(texto, tipo){
+    var el = $("aviso");
+    if (!texto){ el.className = "oculto"; el.textContent = ""; return; }
+    el.className = tipo === "ok" ? "ok" : "erro";
+    el.textContent = texto;
+    el.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+  function escapar(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  // Chamada autenticada com refresh automático uma vez em 401.
+  function chamar(caminho, opcoes, jaTentouRefresh){
+    opcoes = opcoes || {};
+    opcoes.headers = Object.assign({
+      "apikey": SUPABASE_KEY,
+      "authorization": "Bearer " + (sessao ? sessao.access_token : SUPABASE_KEY),
+      "content-type": "application/json"
+    }, opcoes.headers || {});
+    return fetch(SUPABASE_URL + caminho, opcoes).then(function(r){
+      if (r.status === 401 && sessao && sessao.refresh_token && !jaTentouRefresh){
+        return fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+          method:"POST",
+          headers:{"apikey":SUPABASE_KEY,"content-type":"application/json"},
+          body: JSON.stringify({refresh_token: sessao.refresh_token})
+        }).then(function(rr){
+          if (!rr.ok) throw new Error("sessao_expirada");
+          return rr.json();
+        }).then(function(nova){
+          sessao = nova; salvarSessao();
+          return chamar(caminho, opcoes, true);
+        });
+      }
+      return r;
+    });
+  }
+
+  function mostrarPainel(){
+    $("tela-login").classList.toggle("oculto", !!sessao);
+    $("tela-painel").classList.toggle("oculto", !sessao);
+    if (sessao){
+      var email = (sessao.user && sessao.user.email) || "";
+      $("quem").textContent = email;
+      if (email.toLowerCase() !== ADMIN_EMAIL){
+        aviso("Você entrou como " + email + ", que não é a conta admin. " +
+              "A lista vai vir vazia (RLS) e aprovar será recusado pelo servidor.", "erro");
+      }
+      carregar();
+    }
+  }
+
+  $("btn-entrar").addEventListener("click", function(){
+    aviso("");
+    var btn = this; btn.disabled = true;
+    fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+      method:"POST",
+      headers:{"apikey":SUPABASE_KEY,"content-type":"application/json"},
+      body: JSON.stringify({
+        email: $("login-email").value.trim(),
+        password: $("login-senha").value
+      })
+    }).then(function(r){
+      return r.json().then(function(corpo){ return {ok:r.ok, corpo:corpo}; });
+    }).then(function(res){
+      btn.disabled = false;
+      if (!res.ok){
+        aviso("Não consegui entrar: " +
+          (res.corpo.error_description || res.corpo.msg || "e-mail ou senha incorretos."), "erro");
+        return;
+      }
+      sessao = res.corpo; salvarSessao();
+      $("login-senha").value = "";
+      mostrarPainel();
+    }).catch(function(){
+      btn.disabled = false;
+      aviso("Sem conexão com o Supabase. Confira a internet e tente de novo.", "erro");
+    });
+  });
+  $("login-senha").addEventListener("keydown", function(e){
+    if (e.key === "Enter") $("btn-entrar").click();
+  });
+
+  $("btn-sair").addEventListener("click", function(){
+    sessao = null; salvarSessao(); aviso("");
+    $("resultado").classList.add("oculto");
+    mostrarPainel();
+  });
+  $("btn-atualizar").addEventListener("click", carregar);
+  $("filtro").addEventListener("change", carregar);
+
+  function carregar(){
+    if (!sessao) return;
+    var status = $("filtro").value;
+    chamar("/rest/v1/solicitacoes_acesso?status=eq." + status +
+           "&order=criada_em.asc" +
+           "&select=id,nome,email,whatsapp,tipo_negocio,o_que_vende,status,criada_em,observacao")
+    .then(function(r){
+      if (r.status === 404){
+        throw new Error("A tabela solicitacoes_acesso ainda não existe. " +
+          "Passo que falta: rodar supabase-aprovacao-v10.sql no Supabase → SQL Editor → Run.");
+      }
+      if (!r.ok) throw new Error("Erro ao listar (HTTP " + r.status + ").");
+      return r.json();
+    }).then(function(linhas){
+      renderizar(linhas);
+    }).catch(function(e){
+      if (e.message === "sessao_expirada"){
+        sessao = null; salvarSessao(); mostrarPainel();
+        aviso("Sessão expirada. Faça login de novo.", "erro");
+      } else aviso(e.message, "erro");
+    });
+  }
+
+  function renderizar(linhas){
+    var lista = $("lista");
+    lista.innerHTML = "";
+    $("vazio").classList.toggle("oculto", linhas.length > 0);
+    linhas.forEach(function(s){
+      var card = document.createElement("article");
+      card.className = "card sol";
+      var data = new Date(s.criada_em).toLocaleString("pt-BR");
+      var botoes = "";
+      if (s.status === "pendente"){
+        botoes =
+          '<div class="row">' +
+          '<button class="btn" data-acao="aprovar">Aprovar e liberar 3 meses</button>' +
+          '<button class="btn-recusar" data-acao="recusar">Recusar</button>' +
+          '</div>';
+      } else if (s.status === "recusada"){
+        botoes = '<div class="row"><button class="btn" data-acao="aprovar">' +
+                 'Aprovar mesmo assim</button></div>';
+      }
+      card.innerHTML =
+        "<h3>" + escapar(s.nome) +
+          '<span class="tag' + (s.status === "recusada" ? " recusada" : "") + '">' +
+          escapar(s.status) + "</span></h3>" +
+        '<p class="meta">' + escapar(s.email) + " · WhatsApp " + escapar(s.whatsapp) +
+          " · " + escapar(s.tipo_negocio) + " · pediu em " + escapar(data) + "</p>" +
+        '<p class="vende"><strong>Vende:</strong> ' + escapar(s.o_que_vende) + "</p>" +
+        (s.observacao ? '<p class="tiny">' + escapar(s.observacao) + "</p>" : "") +
+        botoes;
+      card.querySelectorAll("button[data-acao]").forEach(function(btn){
+        btn.addEventListener("click", function(){
+          decidir(s, btn.getAttribute("data-acao"), card);
+        });
+      });
+      lista.appendChild(card);
+    });
+  }
+
+  function decidir(s, acao, card){
+    var pergunta = acao === "aprovar"
+      ? "Aprovar " + s.nome + " (" + s.email + ")? Isso cria a conta e libera 3 meses de Acesso Antecipado."
+      : "Recusar " + s.nome + " (" + s.email + ")? Nenhuma conta será criada.";
+    if (!window.confirm(pergunta)) return;
+    aviso("");
+    card.querySelectorAll("button").forEach(function(b){ b.disabled = true; });
+
+    chamar("/functions/v1/aprovar-acesso", {
+      method:"POST",
+      body: JSON.stringify({acao: acao, solicitacao_id: s.id})
+    }).then(function(r){
+      return r.text().then(function(texto){
+        var corpo = null;
+        try { corpo = JSON.parse(texto); } catch(e){}
+        return {status:r.status, corpo:corpo};
+      });
+    }).then(function(res){
+      if (res.status === 404 || !res.corpo){
+        throw new Error("A Edge Function aprovar-acesso ainda não está deployada " +
+          "(resposta HTTP " + res.status + "). Passo que falta: Supabase → " +
+          "Edge Functions → Deploy a new function → nome aprovar-acesso → colar " +
+          "supabase/functions/aprovar-acesso/index.ts → Deploy. " +
+          "Nada foi aprovado nem recusado agora.");
+      }
+      if (!res.corpo.ok){
+        throw new Error((res.corpo.erro && res.corpo.erro.mensagem) ||
+                        "O servidor recusou a ação (HTTP " + res.status + ").");
+      }
+      var c = res.corpo;
+      $("mensagem").value = c.mensagem || "";
+      var av = $("resultado-aviso");
+      av.textContent = c.aviso || "";
+      av.classList.toggle("oculto", !c.aviso);
+      var wa = $("link-wa");
+      if (c.whatsapp_url){ wa.href = c.whatsapp_url; wa.classList.remove("oculto"); }
+      else wa.classList.add("oculto");
+      $("resultado").classList.remove("oculto");
+      $("resultado").scrollIntoView({behavior:"smooth"});
+      aviso(acao === "aprovar" ? "Aprovado. Envie a mensagem pronta abaixo."
+                               : "Recusado. Mensagem gentil pronta abaixo.", "ok");
+      carregar();
+    }).catch(function(e){
+      card.querySelectorAll("button").forEach(function(b){ b.disabled = false; });
+      if (e.message === "sessao_expirada"){
+        sessao = null; salvarSessao(); mostrarPainel();
+        aviso("Sessão expirada. Faça login de novo — nada foi decidido.", "erro");
+      } else if (e instanceof TypeError){
+        aviso("Sem conexão com a Edge Function. Confira a internet; se persistir, " +
+              "confira em Supabase → Edge Functions se aprovar-acesso está deployada. " +
+              "Nada foi decidido agora.", "erro");
+      } else aviso(e.message, "erro");
+    });
+  }
+
+  $("btn-copiar").addEventListener("click", function(){
+    var ta = $("mensagem");
+    ta.select();
+    var feito = function(){ aviso("Mensagem copiada.", "ok"); };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(ta.value).then(feito, function(){
+        document.execCommand("copy"); feito();
+      });
+    } else { document.execCommand("copy"); feito(); }
+  });
+
+  mostrarPainel();
+})();
+</script>
+</body>
+</html>

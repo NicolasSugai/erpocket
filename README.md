@@ -1,4 +1,4 @@
-# Erpocket — ERP simples para autônomos e MEI (grátis por 12 meses para selecionados)
+# Erpocket — ERP simples para autônomos e MEI (grátis por 3 meses para selecionados)
 
 ### O ERP de bolso do autônomo: quanto sobrou pra você este mês?
 
@@ -10,7 +10,7 @@ mostra na tela inicial a única pergunta que importa: **quanto sobrou pra
 mim este mês**, já separando o que é a receber e a pagar.
 
 > **Acesso antecipado — vagas selecionadas.** Grátis para selecionados
-> por 12 meses, offline e sem limite de pedidos. Seus dados ficam no
+> por 3 meses, offline e sem limite de pedidos. Seus dados ficam no
 > seu celular.
 >
 > 🌐 **Página do Erpocket:** https://nicolassugai.github.io/erpocket/
@@ -35,7 +35,7 @@ depois.
    você recebe, por e-mail, uma senha temporária — trocada pela sua
    senha definitiva no primeiro acesso ao app.
 
-O acesso antecipado é **gratuito por 12 meses** para os selecionados.
+O acesso antecipado é **gratuito por 3 meses** para os selecionados.
 Ao fim desse período, **seus dados continuam consultáveis e
 exportáveis** — nada se perde.
 
@@ -101,7 +101,7 @@ Suporte direto com o Nicolas, em dias úteis (resposta em até 2 dias
 
 ## Acesso antecipado vs. Pro
 
-| | **Acesso antecipado (grátis para selecionados, 12 meses)** | **Pro — R$ 14,90/mês ou R$ 149/ano, assinável via Pix hoje** |
+| | **Acesso antecipado (grátis para selecionados, 3 meses)** | **Pro — R$ 14,90/mês ou R$ 149/ano, assinável via Pix hoje** |
 |---|---|---|
 | Uso local completo no celular | ✅ | ✅ acesso completo ao app atual pelo período contratado |
 | Vendas, estoque, clientes, financeiro | ✅ sem limite de pedidos | ✅ |
@@ -117,7 +117,7 @@ Suporte direto com o Nicolas, em dias úteis (resposta em até 2 dias
 | Suporte | direto com o Nicolas (WhatsApp/e-mail, dias úteis, resposta em até 2 dias úteis) | direto com o Nicolas (WhatsApp/e-mail, dias úteis, resposta em até 2 dias úteis) |
 
 **Transparência:** para os selecionados, o acesso antecipado é
-**gratuito por 12 meses**. O plano Pro **já pode ser assinado via Pix**
+**gratuito por 3 meses**. O plano Pro **já pode ser assinado via Pix**
 (**R$ 14,90/mês** ou **R$ 149/ano**; quem veio do Acesso Antecipado
 paga 50% no primeiro ano — **R$ 74,50** no plano anual): ele mantém o
 acesso completo ao app atual pelo período contratado e cobre a
@@ -125,7 +125,7 @@ manutenção do app e da conta, com sincronização na nuvem e backup
 automático. Pedidos automáticos de marketplace, baixa automática Pix,
 boleto registrado e nota fiscal **ainda não fazem parte do Pro** — são
 roteiro, sem data, e só serão cobrados como recurso quando existirem.
-Ao fim dos 12 meses, seus dados continuam consultáveis e exportáveis
+Ao fim dos 3 meses, seus dados continuam consultáveis e exportáveis
 (com a conta logada) — nada se perde; importar/restaurar backup exige
 plano ativo, e a contagem dos dias fica nas Configurações, sem aviso
 automático antes de vencer.
@@ -143,7 +143,7 @@ Planos de entrada de ERPs conhecidos, consultados em **nov–dez/2026**
 
 | ERP | Plano de entrada (nov–dez/2026) |
 |---|---:|
-| **Erpocket** | **Grátis por 12 meses para selecionados** (acesso antecipado) · Pro assinável via Pix: **R$ 14,90/mês** (R$ 74,50 no 1º ano anual de quem veio do antecipado) |
+| **Erpocket** | **Grátis por 3 meses para selecionados** (acesso antecipado) · Pro assinável via Pix: **R$ 14,90/mês** (R$ 74,50 no 1º ano anual de quem veio do antecipado) |
 | Bling (Cobalto) | ~R$ 60/mês |
 | Olist/Tiny (Avance) | ~R$ 66/mês |
 | Conta Azul (MEI) | ~R$ 179,90/mês |
@@ -175,7 +175,7 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
   consegue ler os dados.
 - **Código aberto:** você pode auditar tudo neste repositório (MIT).
   Seus dados são seus, com exportação completa a qualquer momento —
-  inclusive ao fim dos 12 meses de acesso antecipado, quando eles
+  inclusive ao fim dos 3 meses de acesso antecipado, quando eles
   continuam consultáveis e exportáveis com a conta logada (importar
   exige plano ativo).
 
@@ -188,13 +188,13 @@ se você for selecionado, seu e-mail vira seu usuário e você recebe por
 e-mail uma senha temporária, trocada no primeiro acesso.
 
 **Quanto custa?**
-Para os selecionados, o acesso antecipado é **gratuito por 12 meses**,
+Para os selecionados, o acesso antecipado é **gratuito por 3 meses**,
 sem limite de pedidos. O Pro (R$ 14,90/mês ou R$ 149/ano; R$ 74,50 no
 primeiro ano anual de quem veio do antecipado) já pode ser assinado
 via Pix e mantém o acesso completo ao app pelo período contratado,
 com sincronização na nuvem e backup automático. Marketplace
 automático, baixa automática Pix, boleto registrado e nota fiscal
-ainda não fazem parte dele — roteiro, sem data. Ao fim dos 12 meses, seus dados
+ainda não fazem parte dele — roteiro, sem data. Ao fim dos 3 meses, seus dados
 continuam consultáveis e exportáveis com a conta logada.
 
 **Preciso de internet para usar?**
@@ -236,7 +236,7 @@ quem vende. O código é aberto e o desenvolvimento é público neste repo.
 
 ## Roadmap (honesto, sem data prometida)
 
-1. **Agora:** acesso antecipado para selecionados (grátis por 12 meses)
+1. **Agora:** acesso antecipado para selecionados (grátis por 3 meses)
    e Pro assinável via Pix mantendo o acesso completo ao app atual;
    correções a partir de feedback de quem vende de verdade
 2. **Feito (v0.9):** nuvem + sincronização offline-first + backup automático diário (aparelho e nuvem) + atualização pelo app
