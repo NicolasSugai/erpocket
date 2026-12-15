@@ -7,11 +7,12 @@ sabe se lucrou ou só girou dinheiro, o Erpocket foi feito pra você.
 
 É um app Android simples, em linguagem de gente — sem contabilês — que
 mostra na tela inicial a única pergunta que importa: **quanto sobrou pra
-mim este mês**, já separando o que é a receber, a pagar e o que guardar
-pro DAS.
+mim este mês**, já separando o que é a receber e a pagar.
 
 > Grátis, offline, sem cadastro e sem limite de pedidos. Seus dados ficam
 > no seu celular.
+>
+> 🌐 **Página do Erpocket:** https://nicolassugai.github.io/erpocket/
 
 ## 📥 Baixar agora (grátis)
 
@@ -39,7 +40,9 @@ Requer Android. Não precisa de conta, e-mail nem internet para usar.
 - **"Sobrou pra mim este mês"** na tela inicial, com meta do mês,
   faturamento, custos, a receber e margem média (Hoje / 7 dias / Este mês)
 - **Lançamento rápido:** venda, serviço ou despesa numa tela só, com
-  formas de pagamento — inclusive **fiado**
+  sugestão de preço por margem e formas de pagamento (Pix, cartão,
+  dinheiro). Venda **fiado** é pelo botão **Vender** do Catálogo, com
+  cliente, vencimento e cobrança em A receber
 - **Catálogo:** produtos e serviços com custo, margem, lucro por unidade
   e alerta de estoque baixo; vender baixa o estoque e lança no financeiro
 - **Clientes:** cadastro rápido (só o nome é obrigatório), WhatsApp,

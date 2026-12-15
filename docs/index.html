@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erpocket — Quanto sobrou pra você este mês? ERP grátis e offline para autônomos e MEI</title>
+<meta name="description" content="Erpocket é um app Android grátis e offline para autônomos e MEI: saiba quanto sobrou pra você no mês, controle vendas, estoque, clientes, fiado e contas a pagar e receber — sem contabilês e sem limite de pedidos.">
+<link rel="canonical" href="https://nicolassugai.github.io/erpocket/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Erpocket — Quanto sobrou pra você este mês?">
+<meta property="og:description" content="ERP de bolso grátis e offline para autônomos e MEI. Vendas, estoque, clientes, fiado e contas — em linguagem simples, direto no celular.">
+<meta property="og:url" content="https://nicolassugai.github.io/erpocket/">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23006B5E'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23FFFBF4' font-family='sans-serif' font-weight='bold'%3EE%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#F7F3EC; --surface:#FFFBF4; --ink:#1E1B16; --muted:#4A463F;
+  --primary:#006B5E; --primary-dark:#00463D; --mint:#8AD6C5; --mint-soft:#DFF3EC;
+  --peach:#FFEBDC; --orange:#FF8A2A; --brown:#9C4A00; --line:#D8D0C2;
+  --radius:20px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+h1,h2,h3{line-height:1.15;letter-spacing:-.01em}
+h2{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:.6rem}
+p.lead{color:var(--muted);font-size:1.05rem;max-width:42rem}
+section{padding:52px 0}
+.btn{display:inline-block;background:var(--primary);color:#fff;font-weight:700;text-decoration:none;
+  padding:15px 26px;border-radius:999px;font-size:1.02rem;box-shadow:0 6px 18px rgba(0,107,94,.25)}
+.btn:hover{background:var(--primary-dark)}
+.btn.ghost{background:transparent;color:var(--primary);border:2px solid var(--primary);box-shadow:none}
+.btn.small{padding:11px 20px;font-size:.95rem}
+.chip{display:inline-block;background:var(--mint-soft);color:var(--primary-dark);font-weight:600;
+  font-size:.85rem;padding:5px 13px;border-radius:999px}
+/* topo */
+header{padding:18px 0}
+.top{display:flex;align-items:center;gap:12px}
+.logo{width:44px;height:44px;border-radius:12px;background:var(--primary);color:var(--surface);
+  display:grid;place-items:center;font-weight:800;font-size:1.35rem}
+.brand{font-weight:800;letter-spacing:.06em}
+.brand small{display:block;font-weight:500;letter-spacing:0;color:var(--muted);font-size:.82rem}
+.top nav{margin-left:auto;display:flex;gap:18px;font-size:.95rem}
+.top nav a{color:var(--muted);text-decoration:none;font-weight:600}
+.top nav a:hover{color:var(--primary)}
+@media(max-width:640px){.top nav a:not(.keep){display:none}}
+/* hero */
+.hero{padding:34px 0 56px;text-align:left}
+.hero h1{font-size:clamp(2.1rem,6vw,3.4rem);margin:16px 0 14px}
+.hero h1 .hl{color:var(--primary)}
+.hero .sub{font-size:1.15rem;color:var(--muted);max-width:38rem;margin-bottom:26px}
+.cta-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.note{font-size:.9rem;color:var(--muted);margin-top:14px}
+/* card-herói estilo app */
+.hero-card{background:var(--primary);color:#fff;border-radius:24px;padding:26px;margin-top:36px;max-width:480px;
+  box-shadow:0 14px 34px rgba(0,70,61,.28)}
+.hero-card .lbl{color:var(--mint);font-size:.92rem;font-weight:600}
+.hero-card .val{font-size:2.5rem;font-weight:800;margin:4px 0 10px}
+.hero-card .meta{display:flex;justify-content:space-between;font-size:.92rem;color:#DFF3EC}
+.bar{height:8px;background:rgba(255,255,255,.25);border-radius:99px;margin:8px 0 10px;overflow:hidden}
+.bar i{display:block;height:100%;width:81%;background:var(--orange);border-radius:99px}
+.hero-card .faltam{font-size:.94rem;color:#EAF7F2}
+/* grades e cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:26px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card .ico{width:44px;height:44px;border-radius:12px;background:var(--mint-soft);display:grid;place-items:center;font-size:1.3rem;margin-bottom:12px}
+.card h3{font-size:1.08rem;margin-bottom:6px}
+.card p{color:var(--muted);font-size:.97rem}
+.pain .card{background:transparent;border-style:dashed}
+/* calculadora */
+.calc{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:26px;margin-top:26px;max-width:560px}
+.calc label{display:block;font-weight:600;font-size:.95rem;margin:14px 0 6px}
+.calc input{width:100%;padding:13px 15px;border:1px solid var(--line);border-radius:12px;font-size:1.05rem;background:#fff;color:var(--ink)}
+.calc input:focus{outline:2px solid var(--primary);border-color:transparent}
+.calc .out{margin-top:20px;background:var(--mint-soft);border-radius:16px;padding:18px}
+.calc .out .big{font-size:1.9rem;font-weight:800;color:var(--primary-dark)}
+.calc .out p{color:var(--muted);font-size:.93rem}
+/* preço */
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:26px;max-width:720px}
+.plan{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:26px}
+.plan.pro{border:2px dashed var(--orange);background:var(--peach)}
+.plan .price{font-size:2rem;font-weight:800;margin:8px 0}
+.plan ul{list-style:none;margin-top:12px}
+.plan li{padding:5px 0 5px 26px;position:relative;color:var(--muted)}
+.plan li::before{content:"✓";position:absolute;left:0;color:var(--primary);font-weight:800}
+.plan li.no::before{content:"—";color:var(--muted)}
+/* tabela */
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);
+  border-radius:16px;overflow:hidden;margin-top:24px;font-size:.98rem}
+th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line)}
+th{background:var(--mint-soft);color:var(--primary-dark)}
+tr:last-child td{border-bottom:none}
+td.r,th.r{text-align:right}
+tr.me td{font-weight:700;background:#F2FAF6}
+/* faq */
+details{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:12px}
+summary{font-weight:700;cursor:pointer}
+details p{color:var(--muted);margin-top:10px}
+/* formulário beta */
+.beta{background:var(--primary);color:#fff;border-radius:28px;padding:34px 26px;margin:20px 0 8px}
+.beta h2{color:#fff}
+.beta p{color:#DFF3EC;max-width:36rem}
+.beta form{display:grid;gap:12px;margin-top:22px;max-width:480px}
+.beta input,.beta select{width:100%;padding:14px 16px;border:none;border-radius:12px;font-size:1rem;background:#fff;color:var(--ink)}
+.beta button{background:var(--orange);color:#331200;font-weight:800;border:none;cursor:pointer;
+  padding:15px 26px;border-radius:999px;font-size:1.02rem}
+.beta .tiny{font-size:.86rem;color:#BFE6DA;margin-top:12px}
+footer{padding:36px 0 48px;color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);margin-top:20px}
+footer a{color:var(--primary);font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+
+<header><div class="wrap top">
+  <div class="logo" aria-hidden="true">E</div>
+  <div class="brand">ERPOCKET<small>o ERP de bolso do autônomo</small></div>
+  <nav>
+    <a href="#funcoes">Funções</a>
+    <a href="#preco">Preço</a>
+    <a href="#faq">Dúvidas</a>
+    <a class="keep" href="#baixar">Baixar grátis</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <span class="chip">Grátis · Offline · Sem cadastro · Sem limite de pedidos</span>
+    <h1>Quanto <span class="hl">sobrou pra você</span> este mês?</h1>
+    <p class="sub">Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não sabe se lucrou ou só girou dinheiro, o Erpocket mostra a resposta na tela inicial — em linguagem simples, sem contabilês, direto no seu celular.</p>
+    <div class="cta-row" id="baixar">
+      <a class="btn" href="https://github.com/NicolasSugai/erpocket/releases/download/v0.6.0/erpocket-v0.6.apk">⬇ Baixar grátis para Android</a>
+      <a class="btn ghost" href="#beta">Quero testar no beta</a>
+    </div>
+    <p class="note">Versão 0.6.0 · arquivo APK direto do GitHub. Se o Android perguntar, permita “instalar apps desconhecidos” — é o aviso normal para apps fora da Play Store (a publicação lá está no caminho).</p>
+
+    <div class="hero-card" aria-label="Exemplo da tela inicial do Erpocket">
+      <div class="lbl">Seu lucro livre</div>
+      <div class="val">R$ 4.860,00</div>
+      <div class="meta"><span>Meta do mês: R$ 6.000,00</span><span>81%</span></div>
+      <div class="bar"><i></i></div>
+      <div class="faltam">Faltam R$ 1.140,00 para bater sua meta com folga.</div>
+    </div>
+    <p class="note">Tela de exemplo, com dados fictícios.</p>
+  </section>
+
+  <section class="pain">
+    <h2>Você reconhece alguma dessas?</h2>
+    <div class="grid">
+      <div class="card"><h3>💸 “Vendi bem, mas cadê o dinheiro?”</h3><p>Faturamento alto não é lucro. Sem separar custo, taxa e fiado, o mês fecha no escuro.</p></div>
+      <div class="card"><h3>📒 Caderno, planilha e “de cabeça”</h3><p>Controle espalhado vira retrabalho — e some justamente na hora de cobrar um cliente.</p></div>
+      <div class="card"><h3>🏠 Dinheiro de casa misturado com o da empresa</h3><p>Sem separar, você nunca sabe se o negócio se paga ou se é você pagando por ele.</p></div>
+      <div class="card"><h3>⚠️ Medo de estourar o limite do MEI</h3><p>Descobrir tarde demais custa caro. Melhor acompanhar o ano inteiro, mês a mês.</p></div>
+    </div>
+  </section>
+
+  <section id="funcoes">
+    <h2>O que o Erpocket faz hoje</h2>
+    <p class="lead">Tudo abaixo já funciona na versão gratuita, 100% offline no seu celular.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">💚</div><h3>“Sobrou pra mim este mês”</h3><p>Lucro livre com meta do mês, faturamento, custos, a receber e margem média — hoje, 7 dias ou o mês.</p></div>
+      <div class="card"><div class="ico">⚡</div><h3>Lançamento rápido</h3><p>Venda, serviço ou despesa numa tela só, com sugestão de preço por margem e formas de pagamento.</p></div>
+      <div class="card"><div class="ico">📦</div><h3>Catálogo e estoque</h3><p>Produtos e serviços com custo, margem e lucro por unidade. Vender baixa o estoque e lança no financeiro. Fiado pelo botão Vender, com vencimento e cobrança.</p></div>
+      <div class="card"><div class="ico">👥</div><h3>Clientes sem complicação</h3><p>Cadastro rápido, WhatsApp, CPF/CNPJ e e-mail opcionais, ficha com histórico e lembrete gentil pronto pra copiar e colar no WhatsApp.</p></div>
+      <div class="card"><div class="ico">🧾</div><h3>A pagar e a receber com etapas</h3><p>Pedido → anexar nota → conferir → liberar → pago ou recebido. Controle de verdade, em palavras simples.</p></div>
+      <div class="card"><div class="ico">🛒</div><h3>Pedidos com vários itens</h3><p>Do catálogo ou avulsos, com total calculado. Importação manual de pedidos de marketplace enquanto a conexão automática não chega.</p></div>
+      <div class="card"><div class="ico">🎯</div><h3>Radar do limite MEI</h3><p>Faturamento do ano contra o limite, com alerta antes de estourar.</p></div>
+      <div class="card"><div class="ico">🎁</div><h3>Fidelidade configurável</h3><p>A cada N compras, desconto ou brinde na próxima. O app conta e avisa — você só entrega o prêmio.</p></div>
+      <div class="card"><div class="ico">🔔</div><h3>Avisos que ajudam</h3><p>Contas vencendo, estoque baixo e pedidos novos, com notificação diária no celular.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Quanto cobrar? Testa aqui</h2>
+    <p class="lead">A mesma conta que o app faz pra você: custo + taxas + lucro desejado = preço sem chute.</p>
+    <div class="calc">
+      <label for="custo">Custo do produto ou serviço (R$)</label>
+      <input id="custo" type="number" inputmode="decimal" min="0" step="0.01" value="38">
+      <label for="taxa">Taxas — cartão, marketplace etc. (%)</label>
+      <input id="taxa" type="number" inputmode="decimal" min="0" max="90" step="0.1" value="0">
+      <label for="margem">Margem que você quer (%)</label>
+      <input id="margem" type="number" inputmode="decimal" min="0" max="90" step="1" value="45">
+      <div class="out">
+        <div>Preço sugerido</div>
+        <div class="big" id="preco">R$ 69,09</div>
+        <p id="detalhe">Lucro por venda: R$ 31,09</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="preco">
+    <h2>Preço simples, sem pegadinha</h2>
+    <p class="lead">O que roda só no seu celular é grátis para sempre. O Pro, quando existir, paga só o que tem custo pra manter: nuvem, integrações e nota.</p>
+    <div class="plans">
+      <div class="plan">
+        <span class="chip">Hoje</span>
+        <div class="price">Grátis</div>
+        <p>Para sempre, sem limite de pedidos.</p>
+        <ul>
+          <li>App completo offline no celular</li>
+          <li>Vendas, estoque, clientes e financeiro</li>
+          <li>Radar MEI, precificação e fiado</li>
+          <li>Backup manual em arquivo</li>
+          <li class="no">Nuvem e sincronização</li>
+        </ul>
+        <p style="margin-top:18px"><a class="btn small" href="https://github.com/NicolasSugai/erpocket/releases/download/v0.6.0/erpocket-v0.6.apk">Baixar agora</a></p>
+      </div>
+      <div class="plan pro">
+        <span class="chip">Em breve</span>
+        <div class="price">Pro · R$ 14,90<span style="font-size:1rem;font-weight:600">/mês</span></div>
+        <p>Planejado — ainda não existe e nada é cobrado hoje.</p>
+        <ul>
+          <li>Tudo do Grátis</li>
+          <li>Conta, nuvem e backup automático</li>
+          <li>Pedidos Mercado Livre/Shopee automáticos</li>
+          <li>Cobrança Pix com baixa automática</li>
+          <li>Nota fiscal, depois dos primeiros pagantes</li>
+        </ul>
+        <p style="margin-top:18px"><a class="btn small ghost" href="#beta">Entrar na lista de espera</a></p>
+      </div>
+    </div>
+
+    <table aria-label="Comparativo de preços">
+      <tr><th>ERP</th><th class="r">Plano de entrada (nov–dez/2026)</th></tr>
+      <tr class="me"><td>Erpocket</td><td class="r">Grátis · Pro planejado: R$ 14,90/mês</td></tr>
+      <tr><td>Bling (Cobalto)</td><td class="r">~R$ 60/mês</td></tr>
+      <tr><td>Olist/Tiny (Avance)</td><td class="r">~R$ 66/mês</td></tr>
+      <tr><td>Conta Azul (MEI)</td><td class="r">~R$ 179,90/mês</td></tr>
+    </table>
+    <p class="note">Preços consultados em nov–dez/2026 e sujeitos a mudança; confira no site de cada um. Os outros são sistemas maiores, nascidos no computador. O Erpocket é celular primeiro, linguagem simples e só o essencial bem feito.</p>
+  </section>
+
+  <section>
+    <h2>Seus dados ficam com você</h2>
+    <div class="grid">
+      <div class="card"><div class="ico">📴</div><h3>100% offline hoje</h3><p>Sem conta e sem servidor. Vendas, clientes e financeiro ficam só no seu celular — funciona na feira, na rua e na entrega, sem internet.</p></div>
+      <div class="card"><div class="ico">🔒</div><h3>Ninguém vê seus dados</h3><p>Nem o desenvolvedor. Não há rastreamento nem envio de dados nesta versão, e o código é aberto pra qualquer um auditar.</p></div>
+      <div class="card"><div class="ico">💾</div><h3>Backup em arquivo</h3><p>Exporte em Configurações → Backup e guarde onde quiser. Trocou de celular? Importa e continua de onde parou.</p></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2>Dúvidas frequentes</h2>
+    <details><summary>É grátis mesmo? Qual é a pegadinha?</summary>
+      <p>O app atual é grátis, sem limite de pedidos e sem cadastro. O Pro (R$ 14,90/mês) ainda não existe; quando existir, será só para serviços na nuvem. Quem usa só no celular continua grátis.</p></details>
+    <details><summary>Preciso de internet ou de conta?</summary>
+      <p>Não. Hoje ele funciona 100% offline, sem login.</p></details>
+    <details><summary>Ele faz Pix ou paga boleto por mim?</summary>
+      <p>Ainda não transfere dinheiro: ele organiza suas contas a pagar e a receber, acompanha vencimentos e etapas, e você marca como pago ou recebido quando o dinheiro se move no seu banco. Cobrança Pix com baixa automática está planejada para o Pro.</p></details>
+    <details><summary>Ele emite nota fiscal?</summary>
+      <p>Ainda não. Está no roteiro do Pro, depois dos primeiros pagantes, porque nota exige provedor pago e suporte dedicado.</p></details>
+    <details><summary>Conecta no Mercado Livre/Shopee automaticamente?</summary>
+      <p>Ainda não. Hoje dá pra lançar e importar pedidos manualmente e tratar tudo no app. A conexão automática, Mercado Livre primeiro, é item do Pro.</p></details>
+    <details><summary>Funciona no iPhone?</summary>
+      <p>Ainda não — hoje é Android. Uma versão web instalável está no roteiro, sem promessa de data.</p></details>
+    <details><summary>E se eu trocar de celular?</summary>
+      <p>Exporte o backup no aparelho antigo e importe no novo. Leva catálogo, clientes, lançamentos e ajustes.</p></details>
+    <details><summary>Quem faz o Erpocket?</summary>
+      <p>Um desenvolvedor brasileiro, estudante e aprendiz, que construiu a ferramenta que ele mesmo precisava: simples, barata e falando a língua de quem vende. O código é aberto e o desenvolvimento é público no GitHub.</p></details>
+  </section>
+
+  <section id="beta">
+    <div class="beta">
+      <h2>Beta gratuito para selecionados</h2>
+      <p>Estamos liberando o Erpocket para um grupo pequeno de autônomos e MEIs testarem de verdade e dizerem onde trava. Quem entra no beta usa grátis, ajuda a decidir o que vem depois e tem condição especial quando o Pro existir. Amigos da lista nunca pagam pelo que já usam.</p>
+      <form id="betaForm">
+        <input id="bNome" type="text" placeholder="Seu nome" autocomplete="name" required>
+        <input id="bContato" type="text" placeholder="WhatsApp ou e-mail" autocomplete="email" required>
+        <select id="bNegocio" required>
+          <option value="">O que você vende?</option>
+          <option>Produtos pelo WhatsApp/Instagram</option>
+          <option>Produtos em marketplace (Mercado Livre, Shopee…)</option>
+          <option>Serviços</option>
+          <option>Produtos e serviços</option>
+          <option>Outro</option>
+        </select>
+        <button type="submit">Quero entrar no beta</button>
+      </form>
+      <p class="tiny">Ao enviar, seu aplicativo de e-mail abre com a mensagem pronta para devsugainicolasd@gmail.com — nada fica salvo nesta página. Você também pode baixar o app agora e testar por conta própria.</p>
+    </div>
+  </section>
+
+  <section id="contato">
+    <h2>Falar comigo</h2>
+    <p class="lead">Sou o Nicolas, quem faz o Erpocket. Travou em alguma tela, quer testar no beta ou tem uma ideia? Fala direto comigo — sem robô e sem fila de suporte.</p>
+    <div class="cta-row" style="margin-top:22px">
+      <a class="btn" id="btnWhats" href="#beta">💬 Chamar no WhatsApp</a>
+      <a class="btn ghost" href="mailto:devsugainicolasd@gmail.com?subject=Erpocket%20%E2%80%94%20quero%20testar">✉️ devsugainicolasd@gmail.com</a>
+    </div>
+  </section>
+
+</main>
+
+<footer><div class="wrap">
+  <p style="margin-bottom:14px">
+    <a class="btn small" id="btnWhatsFooter" href="#beta">💬 WhatsApp</a>
+    <a class="btn small ghost" href="mailto:devsugainicolasd@gmail.com?subject=Erpocket%20%E2%80%94%20quero%20testar">✉️ E-mail</a>
+  </p>
+  <p><strong>Erpocket</strong> © 2026 Nicolas Sugai · Código aberto (MIT) no
+  <a href="https://github.com/NicolasSugai/erpocket">GitHub</a> ·
+  <a href="https://github.com/NicolasSugai/erpocket/releases">Versões</a> ·
+  <a href="https://github.com/NicolasSugai/erpocket/issues">Reportar problema ou pedir recurso</a></p>
+  <p style="margin-top:8px">O Erpocket não substitui contador nem garante suas obrigações fiscais.</p>
+</div></footer>
+
+<script>
+/* ===== CONTATO =====
+   Nicolas: cole seu número de WhatsApp aqui, só dígitos com DDI+DDD.
+   Exemplo: const WHATSAPP = "5511987654321";
+   Enquanto estiver vazio, os botões de WhatsApp levam ao cadastro beta. */
+const WHATSAPP = "";
+(function(){
+  if(WHATSAPP){
+    var link='https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent('Olá, Nicolas! Quero testar o Erpocket.');
+    ['btnWhats','btnWhatsFooter'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el){el.href=link;el.target='_blank';el.rel='noopener';}
+    });
+  }
+})();
+
+(function(){
+  var fmt=function(v){return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});};
+  function calc(){
+    var custo=parseFloat(document.getElementById('custo').value)||0;
+    var taxa=(parseFloat(document.getElementById('taxa').value)||0)/100;
+    var margem=(parseFloat(document.getElementById('margem').value)||0)/100;
+    var denom=1-taxa-margem, precoEl=document.getElementById('preco'), det=document.getElementById('detalhe');
+    if(custo<=0||denom<=0){precoEl.textContent='—';det.textContent='Confira os valores: taxa + margem precisam somar menos de 100%.';return;}
+    var preco=custo/denom, lucro=preco*margem, taxas=preco*taxa;
+    precoEl.textContent=fmt(preco);
+    det.textContent='Lucro por venda: '+fmt(lucro)+(taxas>0?' · Taxas: '+fmt(taxas):'')+' · Custo: '+fmt(custo);
+  }
+  ['custo','taxa','margem'].forEach(function(id){document.getElementById(id).addEventListener('input',calc);});
+  calc();
+
+  document.getElementById('betaForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    var nome=document.getElementById('bNome').value.trim();
+    var contato=document.getElementById('bContato').value.trim();
+    var negocio=document.getElementById('bNegocio').value;
+    var assunto='Beta Erpocket — quero testar';
+    var corpo='Olá, Nicolas!\n\nQuero entrar no beta gratuito do Erpocket.\n\nNome: '+nome+'\nContato: '+contato+'\nO que eu vendo: '+negocio+'\n';
+    window.location.href='mailto:devsugainicolasd@gmail.com?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(corpo);
+  });
+})();
+</script>
+</body>
+</html>
