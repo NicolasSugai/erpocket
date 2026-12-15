@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11] - 2026-12-15
+
+No app (código publicado; release/APK sai após teste no aparelho):
+
+- **Maquininha de cartão**: débito, crédito à vista e parcelado com
+  taxas/prazos configuráveis pelo dono (Configurações → Maquininha).
+  Cada venda vira conta a receber por parcela pelo líquido, com baixa
+  automática na data prevista de recebimento
+- **Importação de extrato CSV** da maquininha (Mercado Pago, PagBank,
+  Stone, SumUp, InfinitePay e genéricos): reconhece colunas, ignora
+  canceladas e nunca duplica venda já importada
+- Backup formato 7 (maquininha); migração do servidor em
+  `supabase/supabase-maquininha-v11.sql`. Desenho da integração
+  automática (API/webhook) em `docs/MAQUININHAS.md` — ainda não no ar
+
 ## [0.10.1] - 2026-12-15
 
 - **Correção do aviso de atualização persistente**: a versão
