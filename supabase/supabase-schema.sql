@@ -212,8 +212,10 @@ begin
   loop
     execute format('create index if not exists %I on public.%I (user_id, updated_at)',
                    t || '_sync_idx', t);
-    execute format('create unique index if not exists %I on public.%I (user_id, legacy_id)
-                    where legacy_id is not null', t || '_legacy_idx', t);
+    if t <> 'anexos' then  -- anexos não tem legacy_id
+      execute format('create unique index if not exists %I on public.%I (user_id, legacy_id)
+                      where legacy_id is not null', t || '_legacy_idx', t);
+    end if;
   end loop;
 end $$;
 create index if not exists lancamentos_cliente_idx  on public.lancamentos (cliente_id);

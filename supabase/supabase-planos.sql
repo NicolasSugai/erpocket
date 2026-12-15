@@ -96,6 +96,7 @@ as $$ insert into public.assinatura_eventos(user_id, evento, detalhe)
 -- aprovar: Acesso Antecipado, 12 meses, troca de senha no 1º acesso
 create or replace function public.admin_aprovar(p_email text, p_nome text default '')
 returns text language plpgsql security definer set search_path = public
+as $$
 declare v_uid uuid := public._uid_por_email(p_email);
 begin
   if v_uid is null then return 'ERRO: usuário não existe — crie em Authentication → Add user primeiro'; end if;
@@ -116,6 +117,7 @@ end $$;
 create or replace function public.admin_liberar_pro(p_email text, p_meses int default 1,
   p_origem text default 'pix_manual', p_cupom text default null)
 returns text language plpgsql security definer set search_path = public
+as $$
 declare v_uid uuid := public._uid_por_email(p_email); v_fim timestamptz;
 begin
   if v_uid is null then return 'ERRO: usuário não existe'; end if;
@@ -134,6 +136,7 @@ end $$;
 -- cortesia permanente (amigo)
 create or replace function public.admin_cortesia(p_email text)
 returns text language plpgsql security definer set search_path = public
+as $$
 declare v_uid uuid := public._uid_por_email(p_email);
 begin
   if v_uid is null then return 'ERRO: usuário não existe'; end if;
@@ -149,6 +152,7 @@ end $$;
 -- estender vencimento
 create or replace function public.admin_estender(p_email text, p_meses int)
 returns text language plpgsql security definer set search_path = public
+as $$
 declare v_uid uuid := public._uid_por_email(p_email);
 begin
   if v_uid is null then return 'ERRO: usuário não existe'; end if;
@@ -164,6 +168,7 @@ end $$;
 -- bloquear/desbloquear (abuso): bloqueado = somente leitura + exportar
 create or replace function public.admin_bloquear(p_email text, p_bloquear boolean default true)
 returns text language plpgsql security definer set search_path = public
+as $$
 declare v_uid uuid := public._uid_por_email(p_email);
 begin
   if v_uid is null then return 'ERRO: usuário não existe'; end if;

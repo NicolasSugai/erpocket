@@ -41,6 +41,6 @@ if [ ! -f debug.keystore ]; then
     -dname "CN=Android Debug,O=Erpocket,C=BR" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android \
-  --key-pass pass:android --out ../erpocket-v0.7.apk "$OUT/aligned.apk"
-"$BT/apksigner" verify ../erpocket-v0.7.apk && echo "Assinatura OK"
-ls -lh ../erpocket-v0.7.apk
+  --key-pass pass:android --out ../erpocket-v0.8.apk "$OUT/aligned.apk"
+"$BT/apksigner" verify ../erpocket-v0.8.apk && echo "Assinatura OK"
+ls -lh ../erpocket-v0.8.apk

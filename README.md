@@ -32,14 +32,15 @@ depois.
 2. **Análise:** cada cadastro é analisado pessoalmente; as vagas são
    limitadas nesta fase.
 3. **Acesso:** se você for selecionado, seu e-mail vira seu usuário e
-   você recebe, por e-mail, uma senha temporária e um código de
-   ativação.
+   você recebe, por e-mail, uma senha temporária — trocada pela sua
+   senha definitiva no primeiro acesso ao app.
 
 O acesso antecipado é **gratuito por 12 meses** para os selecionados.
 Ao fim desse período, **seus dados continuam consultáveis e
 exportáveis** — nada se perde.
 
-Requer Android. Depois de ativado, o app funciona offline no dia a dia.
+Requer Android. A internet é usada só para confirmar conta e plano;
+no dia a dia, o app trabalha offline com os dados no aparelho.
 Dúvidas: WhatsApp [+55 11 97043-5556](https://wa.me/5511970435556) ou
 [devsugainicolasd@gmail.com](mailto:devsugainicolasd@gmail.com).
 
@@ -138,11 +139,13 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
 
 ## Seus dados: offline, backup e segurança
 
-- **100% offline no dia a dia:** depois de ativado com seu código,
-  vendas, clientes e financeiro ficam **só no seu celular** (banco
-  local). Funciona na feira, na rua e na entrega, sem internet.
-- **Ninguém vê seus dados** — nem o desenvolvedor. Não há rastreamento
-  nem envio de dados nesta versão.
+- **Offline no dia a dia:** vendas, clientes e financeiro ficam
+  **só no seu celular** (banco local) nesta fase. A internet entra
+  só para confirmar sua conta e o plano de tempos em tempos —
+  funciona na feira, na rua e na entrega, sem internet.
+- **Ninguém vê seus dados do negócio** — nem o desenvolvedor. Não há
+  rastreamento nem envio dos dados do negócio nesta versão; o servidor
+  guarda só sua conta e o plano.
 - **Backup é com você (por enquanto):** em **Configurações → Backup**,
   exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` e guarde onde
   quiser (Drive, WhatsApp pra você mesmo, e-mail). No celular novo, é só
@@ -160,7 +163,7 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
 Não há download aberto nesta fase. Cadastre-se na
 [página do Erpocket](https://nicolassugai.github.io/erpocket/#acesso);
 se você for selecionado, seu e-mail vira seu usuário e você recebe por
-e-mail uma senha temporária e um código de ativação.
+e-mail uma senha temporária, trocada no primeiro acesso.
 
 **Quanto custa?**
 Para os selecionados, o acesso antecipado é **gratuito por 12 meses**,
@@ -170,8 +173,8 @@ automático, marketplace, nota). Ao fim dos 12 meses, seus dados
 continuam consultáveis e exportáveis.
 
 **Preciso de internet para usar?**
-No dia a dia, não: depois de ativado, ele funciona 100% offline no seu
-celular.
+No dia a dia, não. A internet é só para entrar na conta e confirmar o
+plano de tempos em tempos; o trabalho continua offline no celular.
 
 **Funciona no iPhone?**
 Ainda não — hoje é Android. Uma versão web instalável (PWA) está no

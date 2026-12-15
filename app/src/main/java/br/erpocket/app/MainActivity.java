@@ -59,7 +59,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Erpocket v0.7 — design "Warm Clarity" (Google Stitch).
+ * Erpocket v0.8 — design "Warm Clarity" (Google Stitch).
+ * v0.8: conta e planos (Supabase) — acesso só para aprovados, senha
+ * temporária com troca no 1º acesso, Acesso Antecipado de 12 meses
+ * com contagem nas Configurações e trava somente-leitura ao vencer
+ * (consulta e backup sempre liberados, nada se perde). Internet só
+ * para conta/plano; dados do negócio seguem locais nesta fase.
  * v0.7: pagamento de verdade sem gateway — cobrança Pix gerada no app
  * (copia e cola BR Code + QR local), pagamento direcionado pro app do
  * banco (Pix do fornecedor ou linha digitável de boleto conferida),
@@ -78,6 +83,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 
     private Db db;
+    private Conta conta;
     private ScrollView scrollView;
     private LinearLayout content;
     private LinearLayout navBar;
@@ -194,6 +200,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         db = new Db(this);
+        conta = new Conta(this);
         if (db.vazio() && !prefs().getBoolean("exemplos_apagados", false)) db.semearExemplos();
 
         LinearLayout root = new LinearLayout(this);
@@ -212,6 +219,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         Avisos.agendar(this);
         mostrar("relatorios");
+        if (conta.logado()) revalidarPlanoSilencioso();
     }
 
     /**
@@ -220,6 +228,10 @@ public class MainActivity extends Activity {
      * Só sai do app na tela inicial, sem nada pendente.
      */
     @Override public void onBackPressed() {
+        if ("acesso".equals(telaAtual) || "trocar_senha".equals(telaAtual)) {
+            super.onBackPressed(); // sai do app; não entra sem login
+            return;
+        }
         if ("lancar".equals(telaAtual) && formularioLancSujo()) {
             new AlertDialog.Builder(this)
                     .setTitle("Descartar lançamento?")
@@ -247,6 +259,12 @@ public class MainActivity extends Activity {
     }
 
     private void mostrar(String tela) {
+        // porteiro (v0.8): sem login, só a tela de acesso; senha
+        // temporária pendente, só a troca de senha
+        if (!conta.logado() && !"acesso".equals(tela)) tela = "acesso";
+        else if (conta.logado() && conta.deveTrocarSenha()
+                && !"trocar_senha".equals(tela) && !"acesso".equals(tela))
+            tela = "trocar_senha";
         if (!voltando && !tela.equals(telaAtual)) {
             if (pilha.contains(tela)) {
                 // já estava na pilha (ex.: abas): volta até ela sem empilhar de novo
@@ -283,8 +301,13 @@ public class MainActivity extends Activity {
             case "precificar": telaPrecificar(); break;
             case "mei": telaMei(); break;
             case "config": telaConfig(); break;
+            case "acesso": telaAcesso(); break;
+            case "trocar_senha": telaTrocarSenha(); break;
             default: telaRelatorios();
         }
+        if (conta.logado() && !conta.podeEditarAgora()
+                && !"acesso".equals(tela) && !"trocar_senha".equals(tela))
+            content.addView(bannerSomenteLeitura(), 0);
         animarEntrada();
     }
 
@@ -930,6 +953,7 @@ public class MainActivity extends Activity {
         return c;
     }
     private void dialogoMeta(double atual) {
+        if (barrarSomenteLeitura()) return;
         EditText campoMeta = campo("Ex.: 3000", true);
         campoMeta.setText(String.format(Locale.US, "%.0f", atual));
         LinearLayout form = new LinearLayout(this);
@@ -960,6 +984,7 @@ public class MainActivity extends Activity {
         dlgMeta.show();
     }
     private void confirmarApagarExemplos() {
+        if (barrarSomenteLeitura()) return;
         new AlertDialog.Builder(this)
                 .setTitle("Apagar exemplos?")
                 .setMessage("Produtos, clientes e lançamentos de exemplo serão apagados. O que você cadastrou fica.")
@@ -1119,6 +1144,7 @@ public class MainActivity extends Activity {
         };
     }
     private void salvarLancamento(EditText nome, EditText custo, EditText preco) {
+        if (barrarSomenteLeitura()) return;
         String n = nome.getText().toString().trim();
         if (n.isEmpty()) { aviso("Dê um nome ao lançamento"); return; }
         double c = lerNumero(custo);
@@ -1346,6 +1372,7 @@ public class MainActivity extends Activity {
             c.addView(espaco(6));
             LinearLayout lb = linha();
             lb.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
+                if (barrarSomenteLeitura()) return; 
                 db.darBaixaSemCliente();
                 aviso("Recebido! ✓");
                 mostrar("clientes");
@@ -1452,6 +1479,7 @@ public class MainActivity extends Activity {
             espPix.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
             rodape.addView(espPix);
             rodape.addView(pill("Dar baixa", SURFACE, PRIMARY, v -> {
+                if (barrarSomenteLeitura()) return; 
                 db.darBaixaCliente(cc.cliente.id);
                 aviso("Recebido de " + cc.cliente.nome + "! ✓");
                 mostrar(telaAtual);
@@ -1524,6 +1552,7 @@ public class MainActivity extends Activity {
      * Erro aparece na tela e o formulário NÃO fecha perdendo o digitado.
      */
     private void dialogoCliente(Db.Cliente existente, java.util.function.LongConsumer aoSalvar) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -1748,6 +1777,7 @@ public class MainActivity extends Activity {
         }
         if (db.abertoCliente(cl.id) > 0) {
             acoes.addView(chip("Dar baixa no aberto", false, v -> {
+                if (barrarSomenteLeitura()) return; 
                 db.darBaixaCliente(cl.id);
                 aviso("Recebido de " + cl.nome + "! ✓");
                 mostrar("cliente_ficha");
@@ -1785,6 +1815,7 @@ public class MainActivity extends Activity {
                     14, false, ON_SURFACE_VARIANT));
     }
     private void confirmarExcluirCliente(Db.Cliente cl) {
+        if (barrarSomenteLeitura()) return;
         boolean temHistorico = db.comprasCliente(cl.id) > 0 || db.abertoCliente(cl.id) > 0;
         new AlertDialog.Builder(this)
                 .setTitle("Excluir " + cl.nome + "?")
@@ -1844,6 +1875,7 @@ public class MainActivity extends Activity {
         content.addView(form);
 
         content.addView(cta("Salvar promoção", v -> {
+            if (barrarSomenteLeitura()) return;
             int n = (int) lerNumero(campoN);
             if (ativa.isChecked() && n < 1) { aviso("Informe a cada quantas compras"); return; }
             boolean brinde = spTipo.getSelectedItemPosition() == 1;
@@ -1974,6 +2006,7 @@ public class MainActivity extends Activity {
                 c.addView(espaco(6));
                 LinearLayout acoes = linha();
                 acoes.addView(pill("Reativar", SURFACE, PRIMARY, v -> {
+                    if (barrarSomenteLeitura()) return; 
                     db.arquivarProduto(prod.id, false);
                     aviso(prod.nome + " voltou pro catálogo ✓");
                     mostrar("catalogo");
@@ -2080,6 +2113,7 @@ public class MainActivity extends Activity {
         dialogoVender(p, 0);
     }
     private void dialogoVender(Db.Produto p, long clientePreSel) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -2182,6 +2216,7 @@ public class MainActivity extends Activity {
 
     /** Novo item ou edição: nome, tipo, custo, preço e estoque ajustável. */
     private void dialogoItem(Db.Produto existente) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -2298,6 +2333,7 @@ public class MainActivity extends Activity {
 
     /** Excluir item: com histórico, arquivar é o caminho recomendado. */
     private void confirmarExcluirProduto(Db.Produto p) {
+        if (barrarSomenteLeitura()) return;
         int historico = db.historicoProduto(p.id);
         if (historico > 0 && !p.arquivado) {
             new AlertDialog.Builder(this)
@@ -2374,6 +2410,7 @@ public class MainActivity extends Activity {
                 c.addView(espaco(6));
                 LinearLayout lb = linha();
                 lb.addView(pill(receita ? "Já recebi ✓" : "Já paguei ✓", SURFACE, PRIMARY, v -> {
+                    if (barrarSomenteLeitura()) return; 
                     db.marcarPago(l.id);
                     aviso("Marcado!");
                     mostrar("dinheiro");
@@ -2392,6 +2429,7 @@ public class MainActivity extends Activity {
         return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
     }
     private void dialogoGasto() {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -2817,6 +2855,7 @@ public class MainActivity extends Activity {
         adicionarHistoricoPagamentos(l);
     }
     private void avancarConta(Db.Lancamento l, String proxima) {
+        if (barrarSomenteLeitura()) return;
         if ("nota".equals(proxima)) { escolherAnexo(l); return; }
         db.avancarEtapa(l.id, proxima);
         if ("concluido".equals(proxima)) {
@@ -2836,6 +2875,7 @@ public class MainActivity extends Activity {
         return i > 0 ? nome.substring(i + 1) : nome;
     }
     private void escolherAnexo(Db.Lancamento l) {
+        if (barrarSomenteLeitura()) return;
         contaDetalheId = l.id;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -2850,6 +2890,7 @@ public class MainActivity extends Activity {
     }
 
     private void dialogoNovaConta(boolean compra) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -2966,7 +3007,8 @@ public class MainActivity extends Activity {
             c.addView(espaco(6));
             LinearLayout acoes = linha();
             acoes.addView(chip("Editar", false, v -> dialogoFornecedor(f, null)));
-            acoes.addView(chip("Excluir", false, v -> new AlertDialog.Builder(this)
+            acoes.addView(chip("Excluir", false, v -> { if (barrarSomenteLeitura()) return;
+                    new AlertDialog.Builder(this)
                     .setTitle("Excluir " + f.nome + "?")
                     .setMessage("O cadastro sai; compras antigas ficam guardadas sem o nome.")
                     .setPositiveButton("Excluir", (d, w) -> {
@@ -2975,12 +3017,13 @@ public class MainActivity extends Activity {
                         mostrar("fornecedores");
                     })
                     .setNegativeButton("Cancelar", null)
-                    .show()));
+                    .show(); }));
             c.addView(rolavel(acoes));
             content.addView(c);
         }
     }
     private void dialogoFornecedor(Db.Fornecedor existente, java.util.function.LongConsumer aoSalvar) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -3132,6 +3175,7 @@ public class MainActivity extends Activity {
                     : "enviado".equals(proximo) ? "Marcar como enviado"
                     : "Concluir pedido (gera a venda) ✓";
             content.addView(cta(rotulo, v -> {
+                if (barrarSomenteLeitura()) return; 
                 if ("concluido".equals(proximo)) concluirPedido(pm);
                 else {
                     db.atualizarPedidoMarket(pm.id, proximo, pm.clienteId, pm.lancamentoId);
@@ -3159,6 +3203,7 @@ public class MainActivity extends Activity {
         if (!"concluido".equals(pm.status) && !"cancelado".equals(pm.status)) {
             LinearLayout lb = linha();
             lb.addView(pill("Cancelar pedido", SURFACE, SECONDARY, v -> {
+                if (barrarSomenteLeitura()) return; 
                 db.atualizarPedidoMarket(pm.id, "cancelado", pm.clienteId, pm.lancamentoId);
                 aviso("Pedido cancelado.");
                 mostrar("pedidos");
@@ -3226,6 +3271,7 @@ public class MainActivity extends Activity {
 
     /** Concluir: vincula/cria cliente, gera a venda e baixa o estoque. */
     private void concluirPedido(Db.PedidoMarket pm) {
+        if (barrarSomenteLeitura()) return;
         Db.Cliente cliente = pm.clienteId > 0 ? db.clientePorId(pm.clienteId) : null;
         if (cliente == null && pm.clienteNome != null && !pm.clienteNome.trim().isEmpty()) {
             cliente = db.clientePorNome(pm.clienteNome);
@@ -3254,6 +3300,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmarExcluirPedido(Db.PedidoMarket pm) {
+        if (barrarSomenteLeitura()) return;
         boolean concluido = "concluido".equals(pm.status);
         new AlertDialog.Builder(this)
                 .setTitle("Excluir pedido #" + pm.codigo + "?")
@@ -3276,6 +3323,7 @@ public class MainActivity extends Activity {
      * taxa e total calculado na hora. Caminho feliz em poucos toques.
      */
     private void dialogoPedido(Db.PedidoMarket existente) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -3552,6 +3600,7 @@ public class MainActivity extends Activity {
     }
 
     private void dialogoColarPedidos() {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
@@ -3601,10 +3650,345 @@ public class MainActivity extends Activity {
         dlgColar.show();
     }
 
+    // ---------- Conta e plano (v0.8) ----------
+    private boolean barrarSomenteLeitura() {
+        if (conta.podeEditarAgora()) return false;
+        Conta.Plano p = conta.planoCache();
+        String motivo = p == null || p.semPlano
+                ? "Sua conta ainda não tem um plano ativo aprovado."
+                : p.vencido()
+                ? "Seu " + p.nomeBonito() + " venceu em "
+                        + Conta.dataBonita(p.fim) + "."
+                : "Seu plano está em modo somente leitura no momento.";
+        new AlertDialog.Builder(this)
+                .setTitle("Somente leitura por enquanto")
+                .setMessage(motivo + "\n\nVocê continua vendo tudo e pode "
+                        + "exportar seu backup — nada se perde. Para voltar a "
+                        + "lançar, vender e editar, renove ou assine falando "
+                        + "com a gente.")
+                .setPositiveButton("Falar no WhatsApp", (d, w) -> contatoWhatsApp(
+                        "Olá! Quero renovar/assinar o Erpocket. Meu e-mail: "
+                                + conta.email()))
+                .setNegativeButton("Agora não", null)
+                .show();
+        return true;
+    }
+
+    private View bannerSomenteLeitura() {
+        Conta.Plano p = conta.planoCache();
+        LinearLayout b = cardGentil();
+        String titulo = p != null && p.vencido()
+                ? "Seu acesso venceu — modo somente leitura"
+                : "Modo somente leitura";
+        b.addView(texto("✦  " + titulo, 15, true, ON_SECONDARY_CONTAINER));
+        b.addView(texto("Você vê tudo e pode exportar o backup em "
+                + "Configurações. Para lançar e editar de novo, renove "
+                + "ou assine — seus dados continuam aqui, intactos.",
+                13, false, ON_SECONDARY_CONTAINER));
+        LinearLayout lb = linha();
+        lb.addView(pill("Renovar / assinar", PRIMARY, Color.WHITE,
+                v -> contatoWhatsApp("Olá! Quero renovar/assinar o Erpocket. "
+                        + "Meu e-mail: " + conta.email())));
+        b.addView(espaco(6));
+        b.addView(lb);
+        return b;
+    }
+
+    private void contatoWhatsApp(String mensagem) {
+        try {
+            String url = "https://wa.me/" + Conta.WHATSAPP_CONTATO + "?text="
+                    + Uri.encode(mensagem);
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            aviso("WhatsApp não abriu. Chame no e-mail: " + Conta.EMAIL_CONTATO);
+        }
+    }
+
+    private void contatoEmail(String assunto) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:" + Conta.EMAIL_CONTATO));
+            i.putExtra(Intent.EXTRA_SUBJECT, assunto);
+            startActivity(i);
+        } catch (Exception e) {
+            aviso("Escreva para " + Conta.EMAIL_CONTATO);
+        }
+    }
+
+    /** Revalida plano em segundo plano; offline mantém o cache. */
+    private void revalidarPlanoSilencioso() {
+        conta.revalidar(new Conta.Callback() {
+            public void ok(Conta.Plano p) {
+                if (!"acesso".equals(telaAtual)) mostrar(telaAtual);
+            }
+            public void erro(String m) {
+                if (m.contains("sessão expirou")) mostrar("acesso");
+                // sem internet: segue com o cache, sem punir ninguém
+            }
+        });
+    }
+
+    private EditText campoSenha(String dica) {
+        EditText e = campo(dica, false);
+        e.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return e;
+    }
+
+    private void telaAcesso() {
+        content.addView(espaco(24));
+        TextView logo = texto("▦", 34, true, Color.WHITE);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(rounded(PRIMARY, 20, 0, 0));
+        LinearLayout.LayoutParams lpLogo = new LinearLayout.LayoutParams(dp(72), dp(72));
+        lpLogo.gravity = Gravity.CENTER_HORIZONTAL;
+        logo.setLayoutParams(lpLogo);
+        content.addView(logo);
+        TextView titulo = texto("ERPOCKET", 26, true, ON_SURFACE);
+        titulo.setGravity(Gravity.CENTER);
+        content.addView(espaco(10));
+        content.addView(titulo);
+        TextView sub = texto("Quanto sobrou pra você este mês?", 15, false,
+                ON_SURFACE_VARIANT);
+        sub.setGravity(Gravity.CENTER);
+        content.addView(sub);
+        content.addView(espaco(18));
+
+        LinearLayout form = card(SURFACE, 20);
+        form.addView(texto("Entrar na sua conta", 18, true, ON_SURFACE));
+        form.addView(texto("O acesso é só para aprovados. Use o e-mail e a "
+                + "senha que você recebeu na aprovação.", 13, false,
+                ON_SURFACE_VARIANT));
+        EditText email = campo("Seu e-mail", false);
+        email.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        email.setText(conta.email());
+        EditText senha = campoSenha("Sua senha");
+        TextView erro = erroForm();
+        form.addView(espaco(8));
+        form.addView(email);
+        form.addView(senha);
+        form.addView(erro);
+        TextView btnEntrar = cta("Entrar", null);
+        btnEntrar.setOnClickListener(v -> {
+            String em = email.getText().toString().trim();
+            String se = senha.getText().toString();
+            if (!emailValido(em)) {
+                mostrarErro(erro, "Confira o e-mail — parece incompleto.");
+                return;
+            }
+            if (se.isEmpty()) {
+                mostrarErro(erro, "Digite sua senha (a temporária, no primeiro acesso).");
+                return;
+            }
+            erro.setVisibility(View.GONE);
+            btnEntrar.setText("Entrando…");
+            btnEntrar.setEnabled(false);
+            conta.entrar(em, se, new Conta.Callback() {
+                public void ok(Conta.Plano p) {
+                    pilha.clear();
+                    if (p.deveTrocarSenha) mostrar("trocar_senha");
+                    else {
+                        mostrar("relatorios");
+                        if (p.semPlano) aviso("Conta sem plano ativo — "
+                                + "modo somente leitura.");
+                    }
+                }
+                public void erro(String m) {
+                    btnEntrar.setText("Entrar");
+                    btnEntrar.setEnabled(true);
+                    mostrarErro(erro, m);
+                }
+            });
+        });
+        form.addView(btnEntrar);
+        TextView esqueci = texto("Esqueci minha senha", 14, true, PRIMARY);
+        esqueci.setGravity(Gravity.CENTER);
+        esqueci.setMinHeight(dp(48));
+        esqueci.setPadding(0, dp(12), 0, dp(4));
+        esqueci.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Esqueci minha senha")
+                .setMessage("Por enquanto a recuperação é com a gente: "
+                        + "chame no WhatsApp ou e-mail que geramos uma nova "
+                        + "senha temporária pra você. A recuperação automática "
+                        + "por e-mail chega numa próxima fase.")
+                .setPositiveButton("WhatsApp", (d, w) -> contatoWhatsApp(
+                        "Olá! Esqueci minha senha do Erpocket. Meu e-mail: "
+                                + email.getText().toString().trim()))
+                .setNeutralButton("E-mail", (d, w) ->
+                        contatoEmail("Erpocket — esqueci minha senha"))
+                .setNegativeButton("Fechar", null)
+                .show());
+        form.addView(esqueci);
+        content.addView(form);
+
+        LinearLayout pedir = cardGentil();
+        pedir.addView(texto("✦  Ainda não tem acesso?", 15, true,
+                ON_SECONDARY_CONTAINER));
+        pedir.addView(texto("O Erpocket está em acesso antecipado para "
+                + "autônomos e MEI selecionados — 12 meses grátis para "
+                + "quem for aprovado. Peça o seu:", 13, false,
+                ON_SECONDARY_CONTAINER));
+        pedir.addView(espaco(8));
+        LinearLayout lb = linha();
+        lb.addView(pill("Pedir no WhatsApp", PRIMARY, Color.WHITE,
+                v -> contatoWhatsApp("Olá! Quero pedir acesso antecipado "
+                        + "ao Erpocket.")));
+        View esp = espaco(0);
+        esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lb.addView(esp);
+        lb.addView(pill("Pedir por e-mail", SURFACE, PRIMARY,
+                v -> contatoEmail("Erpocket — quero testar")));
+        pedir.addView(lb);
+        content.addView(pedir);
+
+        content.addView(texto("Seus dados do negócio ficam neste aparelho. "
+                + "A internet aqui é só para confirmar sua conta e plano.",
+                12, false, ON_SURFACE_VARIANT));
+    }
+
+    private void telaTrocarSenha() {
+        content.addView(espaco(16));
+        content.addView(texto("Primeiro acesso 🔐", 24, true, ON_SURFACE));
+        content.addView(texto("Você entrou com a senha temporária. Crie "
+                + "agora a sua senha definitiva — é ela que vale daqui "
+                + "pra frente.", 14, false, ON_SURFACE_VARIANT));
+        content.addView(espaco(12));
+        LinearLayout form = card(SURFACE, 20);
+        EditText nova = campoSenha("Nova senha (8+ caracteres, letras e números)");
+        EditText confirma = campoSenha("Repita a nova senha");
+        TextView erro = erroForm();
+        form.addView(nova);
+        form.addView(confirma);
+        form.addView(erro);
+        TextView btn = cta("Salvar minha senha", null);
+        btn.setOnClickListener(v -> {
+            String n = nova.getText().toString();
+            String c = confirma.getText().toString();
+            if (n.length() < 8 || !n.matches(".*[A-Za-z].*")
+                    || !n.matches(".*[0-9].*")) {
+                mostrarErro(erro, "Use pelo menos 8 caracteres, com "
+                        + "letras e números.");
+                return;
+            }
+            if (!n.equals(c)) {
+                mostrarErro(erro, "As duas senhas não são iguais. Confira.");
+                return;
+            }
+            erro.setVisibility(View.GONE);
+            btn.setText("Salvando…");
+            btn.setEnabled(false);
+            conta.trocarSenha(n, new Conta.Callback() {
+                public void ok(Conta.Plano p) {
+                    aviso("Senha criada! Bem-vindo(a) ao Erpocket ✓");
+                    pilha.clear();
+                    mostrar("relatorios");
+                }
+                public void erro(String m) {
+                    btn.setText("Salvar minha senha");
+                    btn.setEnabled(true);
+                    mostrarErro(erro, m);
+                }
+            });
+        });
+        form.addView(btn);
+        content.addView(form);
+        content.addView(texto("Conta: " + conta.email(), 13, false,
+                ON_SURFACE_VARIANT));
+    }
+
+    /** Card "Minha conta" nas Configurações: plano + contagem. */
+    private void adicionarCardConta() {
+        content.addView(texto("Minha conta", 17, true, ON_SURFACE));
+        LinearLayout card = card(SURFACE, 18);
+        Conta.Plano p = conta.planoCache();
+        card.addView(texto(conta.email(), 15, true, ON_SURFACE));
+        if (p == null) {
+            card.addView(texto("Plano ainda não confirmado neste aparelho. "
+                    + "Toque em atualizar com internet.", 14, false,
+                    ON_SURFACE_VARIANT));
+        } else if (p.semPlano) {
+            card.addView(texto("Sem plano ativo — modo somente leitura. "
+                    + "Você vê tudo e exporta o backup; para lançar, "
+                    + "fale com a gente.", 14, false, SECONDARY));
+        } else {
+            Integer dias = p.diasRestantes();
+            String linha1 = p.nomeBonito()
+                    + (p.vencido() ? " — vencido" : "");
+            card.addView(texto(linha1, 16, true,
+                    p.vencido() ? SECONDARY : PRIMARY));
+            if (dias == null) {
+                card.addView(texto("Sem vencimento. Obrigado por estar "
+                        + "com a gente! 💚", 14, false, ON_SURFACE_VARIANT));
+            } else if (p.vencido()) {
+                card.addView(texto("Venceu em " + Conta.dataBonita(p.fim)
+                        + ". Seus dados seguem aqui: consulte e exporte "
+                        + "o backup quando quiser.", 14, false,
+                        ON_SURFACE_VARIANT));
+            } else {
+                card.addView(texto("Faltam " + dias + (dias == 1 ? " dia" : " dias")
+                        + " • vence em " + Conta.dataBonita(p.fim)
+                        + (dias <= 30 ? "\nRenove com calma pra não travar "
+                                + "no meio do mês." : ""),
+                        14, false, ON_SURFACE_VARIANT));
+            }
+            if (!p.inicio.isEmpty())
+                card.addView(texto("Desde " + Conta.dataBonita(p.inicio),
+                        12, false, ON_SURFACE_VARIANT));
+        }
+        card.addView(espaco(8));
+        LinearLayout lb = linha();
+        lb.addView(pill("Atualizar plano", SURFACE, PRIMARY, v -> {
+            aviso("Conferindo seu plano…");
+            conta.revalidar(new Conta.Callback() {
+                public void ok(Conta.Plano novo) {
+                    aviso("Plano atualizado ✓");
+                    mostrar("config");
+                }
+                public void erro(String m) { aviso(m); }
+            });
+        }));
+        View esp = espaco(0);
+        esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lb.addView(esp);
+        lb.addView(pill("Renovar / assinar", PRIMARY, Color.WHITE,
+                v -> contatoWhatsApp("Olá! Quero renovar/assinar o "
+                        + "Erpocket. Meu e-mail: " + conta.email())));
+        card.addView(lb);
+        card.addView(espaco(4));
+        LinearLayout lb2 = linha();
+        lb2.addView(pill("Bloquear", SURFACE, ON_SURFACE_VARIANT, v -> {
+            conta.bloquear();
+            pilha.clear();
+            mostrar("acesso");
+        }));
+        View esp2 = espaco(0);
+        esp2.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lb2.addView(esp2);
+        lb2.addView(pill("Sair da conta", SURFACE, ERROR, v ->
+                new AlertDialog.Builder(this)
+                        .setTitle("Sair da conta?")
+                        .setMessage("Você precisará entrar de novo com "
+                                + "e-mail e senha. Seus dados neste "
+                                + "aparelho continuam aqui.")
+                        .setPositiveButton("Sair", (d, w) -> {
+                            conta.sair();
+                            pilha.clear();
+                            mostrar("acesso");
+                        })
+                        .setNegativeButton("Cancelar", null)
+                        .show()));
+        card.addView(lb2);
+        content.addView(card);
+        content.addView(espaco(8));
+    }
+
     // ---------- Configurações (backup mora aqui, longe da operação) ----------
     private void telaConfig() {
         content.addView(cabecalhoFluxo("Configurações", "Ajustes e backup dos seus dados",
                 "relatorios", null));
+
+        adicionarCardConta();
 
         content.addView(texto("Seu negócio", 17, true, ON_SURFACE));
         LinearLayout ajustes = card(SURFACE, 18);
@@ -3726,8 +4110,9 @@ public class MainActivity extends Activity {
         content.addView(texto("Sobre", 17, true, ON_SURFACE));
         LinearLayout sobre = card(SURFACE, 18);
         sobre.addView(texto("Erpocket v" + Backup.VERSAO_APP, 15, true, ON_SURFACE));
-        sobre.addView(texto("O ERP de bolso do autônomo. Funciona offline e os dados "
-                + "ficam no seu aparelho — o backup é seu, do seu jeito.",
+        sobre.addView(texto("O ERP de bolso do autônomo. Os dados do negócio "
+                + "ficam no seu aparelho e o app trabalha offline; a internet "
+                + "é só para confirmar conta e plano.",
                 14, false, ON_SURFACE_VARIANT));
         content.addView(sobre);
     }
@@ -3843,6 +4228,7 @@ public class MainActivity extends Activity {
                 + "ou a chave aleatória do seu banco.";
     }
     private void dialogoConfigPix(Runnable aoSalvar) {
+        if (barrarSomenteLeitura()) return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -3950,6 +4336,7 @@ public class MainActivity extends Activity {
     /** Pede a chave Pix se faltar; depois gera e mostra a cobrança. */
     private void cobrarComPix(long lancamentoId, long pedidoMarketId, long clienteId,
                               double valor, String titulo, String descricao) {
+        if (barrarSomenteLeitura()) return;
         if (valor <= 0) { aviso("Valor da cobrança precisa ser maior que zero."); return; }
         if (chavePix().isEmpty()) {
             new AlertDialog.Builder(this)
@@ -4074,6 +4461,7 @@ public class MainActivity extends Activity {
 
     /** Dono confirma que o dinheiro caiu; baixa automática no caixa. */
     private void confirmarRecebimento(Db.Pagamento pg) {
+        if (barrarSomenteLeitura()) return;
         new AlertDialog.Builder(this)
                 .setTitle("O dinheiro já caiu na sua conta?")
                 .setMessage(brl(pg.valor) + " — confira no app do seu banco antes "
@@ -4237,6 +4625,7 @@ public class MainActivity extends Activity {
 
     // ----- pagar: direcionar pro app do banco, com controle -----
     private void dialogoPagarConta(Db.Lancamento l) {
+        if (barrarSomenteLeitura()) return;
         if (indiceEtapa(l.etapa) < indiceEtapa("liberacao")) {
             new AlertDialog.Builder(this)
                     .setTitle("Libere antes de pagar")
@@ -4564,6 +4953,7 @@ public class MainActivity extends Activity {
     }
     /** Importar: usuário escolhe o arquivo; validação e confirmação depois. */
     private void importarBackup() {
+        if (barrarSomenteLeitura()) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -4693,6 +5083,7 @@ public class MainActivity extends Activity {
     }
     // ---------- reset de fábrica (Configurações → Backup) ----------
     private void dialogoReset1() {
+        if (barrarSomenteLeitura()) return;
         int[] n = db.contagens();
         new AlertDialog.Builder(this)
                 .setTitle("⚠ Apagar todos os dados?")

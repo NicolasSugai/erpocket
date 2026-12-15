@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.0] - 2026-12-15
+
+Conta e planos de verdade (Supabase), acesso só para aprovados:
+
+- **Login no app** (e-mail + senha): não há cadastro aberto — quem é
+  aprovado no acesso antecipado recebe uma **senha temporária** e
+  **troca pela definitiva no primeiro acesso**. Sessão persistente
+  com tokens cifrados no aparelho; sair/bloquear nas Configurações
+- **Minha conta** em Configurações: plano (Acesso Antecipado de
+  **12 meses**, Cortesia ou Pro), **contagem de dias restantes** e
+  vencimento, com botão de atualizar e contato para renovar/assinar
+- **Venceu, não perde nada**: o app entra em **somente leitura** —
+  consulta tudo e exporta o backup; só criar/editar/lançar/vender/
+  pagar travam, com mensagem clara e contato para renovar
+- Internet **só para conta/plano**: dados do negócio seguem locais
+  nesta fase (sync é fase seguinte) e o app trabalha offline entre
+  validações (graça de 30 dias, nunca além do vencimento)
+- Erros humanos em pt-BR (senha errada, sem internet, sessão
+  expirada); esqueci a senha por contato nesta fase — recuperação
+  automática por e-mail depende de SMTP e vem depois
+- Backend: schema + planos em `supabase/` (SQL idempotente, RLS:
+  leitura/exportação sempre, escrita só com plano ativo)
+
 ## [0.7.0] - 2026-12-15
 
 Pagamento de verdade, do jeito mais simples que dá controle real —
