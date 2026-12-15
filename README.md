@@ -1,126 +1,192 @@
-# Erpocket 🐵
+# Erpocket — o ERP de bolso do autônomo
 
-**O ERP de bolso do autônomo.**
+### Quanto sobrou pra você este mês?
 
-Gestão simples para microempreendedores e autônomos brasileiros: vendas,
-estoque, clientes, financeiro, precificação e radar do limite MEI — tudo
-pelo celular, em linguagem de gente, sem contabilês.
+Se você vende pelo WhatsApp, Instagram ou marketplace e no fim do mês não
+sabe se lucrou ou só girou dinheiro, o Erpocket foi feito pra você.
 
-## Por quê?
+É um app Android simples, em linguagem de gente — sem contabilês — que
+mostra na tela inicial a única pergunta que importa: **quanto sobrou pra
+mim este mês**, já separando o que é a receber, a pagar e o que guardar
+pro DAS.
 
-Os ERPs atuais (Bling, Olist/Tiny, Conta Azul, Omie) nasceram no computador,
-falam a língua do contador e cobram cada vez mais conforme você cresce.
-O autônomo de verdade mistura o dinheiro de casa com o da empresa, fatura
-sem saber se lucra, precifica no chute e tem medo de estourar o limite do
-MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
-única pergunta que importa:
+> Grátis, offline, sem cadastro e sem limite de pedidos. Seus dados ficam
+> no seu celular.
 
-> **"Quanto sobrou pra mim este mês?"**
+## 📥 Baixar agora (grátis)
 
-## Diferencial
+**[⬇️ Baixar o Erpocket v0.6.0 (APK para Android)](https://github.com/NicolasSugai/erpocket/releases/tag/v0.6.0)**
 
-- **Linguagem simples:** "sobrou pra mim", "a receber", "a pagar",
-  "guardado pro DAS" — zero contabilês.
-- **Radar do limite MEI:** faturamento do ano vs. R$ 81.000, com alerta
-  antes de estourar.
-- **Lucro real por venda:** precificação já descontando taxa de
-  cartão/marketplace e margem desejada.
-- **Celular primeiro e offline:** funciona na feira, na rua e na entrega;
-  sincroniza depois (nuvem nas próximas fases).
-- **Preço justo:** essencial gratuito, sem limite de pedidos punindo
-  quem cresce.
+1. Abra o link acima no celular e baixe o arquivo `erpocket-v0.6.apk`.
+2. Toque no arquivo baixado para instalar.
+3. Se o Android perguntar, permita "instalar apps desconhecidos" para o
+   navegador/arquivos — é o aviso normal para apps fora da Play Store.
+   A publicação na Google Play está no roadmap.
+4. Abra o app: ele vem com dados de exemplo (apagáveis) pra você testar
+   sem medo.
 
-## Funcionalidades (v0.6)
+Requer Android. Não precisa de conta, e-mail nem internet para usar.
 
-- **Clientes no Catálogo:** aba Itens/Clientes com busca, cadastro e
-  edição sem sair da tela; formulário com **CPF/CNPJ** (máscara e
-  validação gentil), **número** (WhatsApp) e **e-mail**, ficha com
-  ações rápidas. Só o nome é obrigatório no cadastro rápido
-- Auditoria visual e funcional completa antes da entrega (correções de
-  validação, avisos, contraste e alvos de toque)
+## Para quem é
 
-### v0.5
+- Autônomo e MEI que vende produto ou serviço pelo celular
+- Quem hoje controla no caderno, na planilha ou "de cabeça"
+- Quem mistura o dinheiro de casa com o da empresa e quer separar
+- Quem tem medo de estourar o limite do MEI sem perceber
 
-- **Cadastro de cliente que funciona:** rápido (nome + WhatsApp com
-  máscara, resto opcional), erro na tela sem perder o digitado e busca
-  pelo nome ao vender/lançar/pedir, com cadastro na hora
-- **Catálogo editável:** editar, arquivar (histórico preservado) e
-  excluir item, com estoque ajustável
-- **Pedido com vários itens:** do catálogo ou avulsos, total calculado,
-  cliente vinculado, editar/excluir; concluir baixa o estoque de todos
-- **Reset de fábrica** em Configurações → Backup, com confirmação forte
-  e opção de exportar o backup antes
+## O que ele faz hoje (v0.6, grátis)
 
-### v0.4
-
-- **Clientes completos:** cadastro visível (e na hora da venda), ficha com
-  histórico, total comprado e em aberto
-- **Fidelidade configurável:** a cada N compras, desconto ou brinde na
-  próxima venda — o app conta e avisa
-- **Avisos:** sino com contador, central interna e notificação diária
-  local (contas vencendo, estoque baixo, prêmios, pedidos novos)
+- **"Sobrou pra mim este mês"** na tela inicial, com meta do mês,
+  faturamento, custos, a receber e margem média (Hoje / 7 dias / Este mês)
+- **Lançamento rápido:** venda, serviço ou despesa numa tela só, com
+  formas de pagamento — inclusive **fiado**
+- **Catálogo:** produtos e serviços com custo, margem, lucro por unidade
+  e alerta de estoque baixo; vender baixa o estoque e lança no financeiro
+- **Clientes:** cadastro rápido (só o nome é obrigatório), WhatsApp,
+  CPF/CNPJ e e-mail opcionais, ficha com histórico, total comprado e
+  em aberto, lembrete gentil pronto pra copiar e colar no WhatsApp
 - **A pagar / A receber com etapas:** pedido → anexar nota → conferir →
-  liberar → pago/recebido, com fornecedores e linha do tempo
-- **Pedidos de marketplace:** estrutura pronta e importação manual
-  (formulário ou JSON/CSV) com tratativa completa; conexão automática
-  com Mercado Livre/Shopee via OAuth na próxima fase (nunca senha no app)
-- Botão voltar navega dentro do app; backup com anexos de nota (formato 3 na v0.5)
+  liberar → pago/recebido, em linguagem simples
+- **Pedidos com vários itens**, do catálogo ou avulsos, com total calculado
+- **Precificação "Quanto cobrar?":** custo + taxa de cartão/marketplace +
+  lucro desejado = preço sugerido, sem precificar no chute
+- **Radar do limite MEI:** faturamento do ano vs. limite, com alerta antes
+  de estourar
+- **Fidelidade configurável:** a cada N compras, desconto ou brinde na
+  próxima — o app conta e avisa
+- **Avisos:** contas vencendo, estoque baixo e pedidos novos, com
+  notificação diária local
+- **Marketplace (manual, por enquanto):** estrutura de pedidos pronta e
+  importação manual (formulário ou JSON/CSV). A conexão automática com
+  Mercado Livre/Shopee ainda **não** existe — está no roadmap do Pro
+- **Backup em arquivo:** exporte e importe quando trocar de celular
+  (veja "Seus dados" abaixo)
 
-### v0.3
+## Grátis vs. Pro
 
-- **Backup:** exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` para a
-  pasta que quiser ou compartilhe (WhatsApp, Drive, e-mail) e importe no
-  celular novo — catálogo, clientes, lançamentos, vendas e ajustes vão
-  juntos. Fica em Configurações (engrenagem no topo), longe da operação
-- **Configurações:** nome do negócio, meta do mês, backup, exemplos, sobre
-- Layout responsivo (telas pequenas e grandes) e animações leves que
-  respeitam o "remover animações" do sistema
+| | **Grátis (hoje, para sempre)** | **Pro — R$ 14,90/mês (em breve)** |
+|---|---|---|
+| Uso local completo no celular | ✅ | ✅ |
+| Vendas, estoque, clientes, financeiro | ✅ sem limite de pedidos | ✅ |
+| Radar MEI, precificação, fiado | ✅ | ✅ |
+| Backup manual em arquivo | ✅ | ✅ |
+| Conta, nuvem e sincronização entre aparelhos | — | 🔜 planejado |
+| Backup automático | — | 🔜 planejado |
+| Pedidos Mercado Livre/Shopee automáticos | manual | 🔜 planejado |
+| Cobrança Pix com baixa automática | — | 🔜 planejado |
+| Nota fiscal | — | 🔜 planejado, depois dos primeiros pagantes |
+| Suporte | Issues do GitHub | prioritário (planejado) |
 
-### v0.2 — design "Warm Clarity"
+**Transparência:** o plano Pro **ainda não existe** e nada está sendo
+cobrado hoje. O preço planejado é **R$ 14,90/mês** (ou R$ 149/ano). A
+ideia é simples: o que roda só no seu celular é grátis para sempre; o Pro
+pagaria só o que tem custo recorrente pra manter (nuvem, integrações,
+nota). Sem pegadinha de "grátis até você crescer e aí a gente cobra caro".
 
-- **Relatórios:** "Seu lucro livre" com meta do mês, períodos Hoje/7 dias/Este mês,
-  faturamento, custos, a receber, margem média, insight de margem e ranking de retorno
-- **Lançamento Rápido:** produto, serviço ou despesa numa tela só, com sugestão
-  de preço por margem (35% / Ideal 45% / 60%) e formas de pagamento
-- **Gestão de clientes:** contas em aberto por cliente, dar baixa, lembrete
-  gentil pronto pra copiar e colar no WhatsApp
-- **Catálogo:** produtos e serviços com margem, lucro unitário, alerta de
-  estoque baixo e venda em poucos toques (inclui fiado)
-- Dinheiro: entradas e saídas com categoria e status pago/pendente
-- Calculadora "Quanto cobrar?" (custo + taxa + lucro → preço sugerido)
-- Radar MEI com barra de progresso e alertas
-- Dados de exemplo na primeira abertura (apagáveis)
+**Quer entrar na lista de espera do Pro?** Abra uma
+[issue neste repositório](https://github.com/NicolasSugai/erpocket/issues)
+com o título `Lista de espera Pro` e conte o que você vende — ou clique em
+**Watch → Custom → Releases** aqui no GitHub para ser avisado quando sair
+versão nova. Quem está na lista testa primeiro.
 
-### v0.1
+## Quanto custa a concorrência?
 
-- Tela inicial com "Sobrou pra mim este mês", vendas de hoje,
-  a receber/a pagar e atalhos grandes
-- Produtos e estoque, com alerta de estoque baixo
-- Vender em poucos toques (baixa estoque e lança no financeiro)
-- Clientes (nome, WhatsApp, CPF/CNPJ opcional)
-- Dinheiro: entradas e saídas com categoria e status pago/pendente
-- Calculadora "Quanto cobrar?" (custo + taxa + lucro → preço sugerido)
-- Radar MEI com barra de progresso e alertas
-- Dados de exemplo na primeira abertura (apagáveis)
+Planos de entrada de ERPs conhecidos, consultados em **nov–dez/2026**
+(preços mudam; confira sempre no site de cada um antes de decidir):
 
-## Roadmap
+| ERP | Plano de entrada (nov–dez/2026) |
+|---|---:|
+| **Erpocket** | **Grátis** · Pro planejado: **R$ 14,90/mês** |
+| Bling (Cobalto) | ~R$ 60/mês |
+| Olist/Tiny (Avance) | ~R$ 66/mês |
+| Conta Azul (MEI) | ~R$ 179,90/mês |
 
-- **Fase 1 (atual):** MVP local — produtos, clientes, pedidos manuais,
-  precificação e financeiro, 100% offline no aparelho.
-- **Fase 2:** nuvem (Supabase) + marketplaces — Mercado Livre primeiro
-  (OAuth, tokens no servidor), Shopee depois — sincronizando pedidos,
-  estoque e preços. A v0.4 já preparou o modelo de pedido, a tela de
-  tratativa e a importação manual; falta só a sincronização automática.
-- **Fase 3:** nota fiscal via provedor, pagamentos Pix/cartão, calendário
-  fiscal (DAS/DASN) e reserva automática de imposto.
+Os outros são sistemas maiores, nascidos no computador e com recursos que
+muita gente não usa (e limites de pedidos nos planos baratos). O Erpocket
+não tenta ser eles: é celular primeiro, linguagem simples e só o essencial
+bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
 
-Detalhes em [docs/PLANO.md](docs/PLANO.md).
+## Seus dados: offline, backup e segurança
 
-## Como compilar
+- **100% offline hoje:** sem conta e sem servidor. Vendas, clientes e
+  financeiro ficam **só no seu celular** (banco local). Funciona na feira,
+  na rua e na entrega, sem internet.
+- **Ninguém vê seus dados** — nem o desenvolvedor. Não há rastreamento
+  nem envio de dados nesta versão.
+- **Backup é com você (por enquanto):** em **Configurações → Backup**,
+  exporte um arquivo `erpocket-backup-AAAA-MM-DD.json` e guarde onde
+  quiser (Drive, WhatsApp pra você mesmo, e-mail). No celular novo, é só
+  importar. **Faça isso de tempos em tempos** — se o celular quebrar sem
+  backup, os dados vão junto. Backup automático na nuvem é justamente o
+  coração do Pro planejado.
+- **Código aberto:** você pode auditar tudo neste repositório. Quando a
+  nuvem existir, a regra continua: seus dados são seus, com exportação
+  completa a qualquer momento.
 
+## Perguntas frequentes
+
+**É grátis mesmo? Qual é a pegadinha?**
+O app atual é grátis, sem limite de pedidos e sem cadastro. O plano pago
+(Pro, R$ 14,90/mês) ainda não existe; quando existir, será só para
+serviços na nuvem (sync, backup automático, marketplace, nota). Quem usa
+só no celular continua grátis.
+
+**Preciso de internet ou de conta?**
+Não. Hoje ele funciona 100% offline, sem login.
+
+**Funciona no iPhone?**
+Ainda não — hoje é Android. Uma versão web instalável (PWA) está no
+roadmap depois da nuvem; sem promessa de data.
+
+**Ele emite nota fiscal?**
+Ainda não. Está no roadmap do Pro, depois dos primeiros pagantes, porque
+nota exige provedor pago e suporte dedicado. Não prometemos o que ainda
+não entregamos.
+
+**Ele conecta no Mercado Livre/Shopee automaticamente?**
+Ainda não. Hoje dá pra lançar/importar pedidos manualmente e tratar tudo
+no app. A conexão automática (Mercado Livre primeiro) é item do Pro.
+
+**E se eu trocar de celular?**
+Exporte o backup em Configurações → Backup no aparelho antigo e importe
+no novo. Leva catálogo, clientes, lançamentos e ajustes.
+
+**Serve pra quem é MEI? E pra quem ainda não é?**
+Serve pros dois. O radar acompanha o limite anual do MEI e avisa antes
+de estourar; se você ainda não é MEI, usa todo o resto normalmente.
+O Erpocket não substitui contador nem garante suas obrigações fiscais.
+
+**Quem faz o Erpocket?**
+Um desenvolvedor brasileiro, estudante e aprendiz, que construiu a
+ferramenta que ele mesmo precisava: simples, barata e falando a língua de
+quem vende. O código é aberto e o desenvolvimento é público neste repo.
+
+## Roadmap (honesto, sem data prometida)
+
+1. **Agora:** app local grátis (v0.6), usuários beta reais, correções a
+   partir de feedback de quem vende de verdade; publicação na Google Play
+2. **Depois:** conta + nuvem + sincronização + backup automático
+   (coração do Pro)
+3. **Em seguida:** pedidos automáticos do Mercado Livre, depois Shopee;
+   cobrança Pix com baixa automática
+4. **Com pagantes:** nota fiscal via provedor, versão web/PWA
+
+Detalhes técnicos em [docs/PLANO.md](docs/PLANO.md) e histórico em
+[CHANGELOG.md](CHANGELOG.md).
+
+## Feedback e contato
+
+Achou um bug, travou em alguma tela ou quer um recurso? Abra uma
+**[issue](https://github.com/NicolasSugai/erpocket/issues)** — especialmente
+se você vende de verdade: conte o que você vende e onde travou. É esse
+feedback que decide o que entra na próxima versão.
+
+Quer contribuir com código? Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Para desenvolvedores
+
+Android nativo (Java, Views, SQLite), sem dependências externas.
 Pré-requisitos: JDK 17 e Android SDK (platform 34, build-tools 34.0.0).
-O app não tem dependências externas — compila direto com as ferramentas
-do SDK:
 
 ```bash
 export JAVA_HOME=/caminho/do/jdk17
@@ -128,21 +194,8 @@ export ANDROID_HOME=/caminho/do/android-sdk
 ./build.sh
 ```
 
-Isso gera `erpocket-v0.3.apk` (assinatura debug) na raiz do projeto.
-Para instalar: envie o APK ao celular, abra o arquivo e permita
-"instalar apps desconhecidos" quando o Android perguntar.
-
-## Stack
-
-Android nativo (Java, Views, SQLite) — leve, rápido e sem
-dependências. Nuvem planejada com Supabase (Postgres + Auth + Edge
-Functions) e app multiplataforma nas fases seguintes.
-
-## Contribuindo
-
-Veja [CONTRIBUTING.md](CONTRIBUTING.md). Issues e ideias são bem-vindas —
-especialmente de quem vende de verdade.
+Isso gera o APK (assinatura debug) na raiz do projeto.
 
 ## Licença
 
-[MIT](LICENSE) © 2026 Nicolas Sugai
+[MIT](LICENSE) © 2026 Nicolas Sugai — use, estude e contribua.
