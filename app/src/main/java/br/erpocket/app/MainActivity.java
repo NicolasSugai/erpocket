@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     private String tipoLanc = "produto";    // produto | servico | despesa
     private int margemSel = 45;
     private String pagamentoSel = "Pix";
+    private int cartaoParcelas = 1; // crédito parcelado no lançamento rápido
     private int qtdLanc = 1;
     private String lancNome = "", lancCusto = "", lancPreco = "";
     private double precificarCusto = 0;
@@ -133,6 +134,7 @@ public class MainActivity extends Activity {
     private static final int REQ_ANEXO = 1003;
     private static final int REQ_NOTIFICACOES = 1004;
     private static final int REQ_COMPROVANTE = 1005;
+    private static final int REQ_EXTRATO = 1006;
 
     // ---- tokens Warm Clarity ----
     private static final int PRIMARY = Color.parseColor("#006B5E");
@@ -217,6 +219,7 @@ public class MainActivity extends Activity {
         sync.backupLocalSePreciso(); // cópia rotativa no aparelho (v0.9)
         if (db.vazio() && !prefs().getBoolean("exemplos_apagados", false)) db.semearExemplos();
         gerarCobrancasContratosAoAbrir(); // contratos: cobrança do período (v0.10)
+        try { db.baixarMaquininhaVencidas(); } catch (Exception ignored) { } // cartão: baixa na data prevista (v0.11)
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -255,6 +258,7 @@ public class MainActivity extends Activity {
                     .setMessage("Você começou a preencher e ainda não salvou.")
                     .setPositiveButton("Descartar", (d, w) -> {
                         lancNome = ""; lancCusto = ""; lancPreco = ""; qtdLanc = 1;
+        cartaoParcelas = 1;
                         voltarTela();
                     })
                     .setNegativeButton("Continuar preenchendo", null)
@@ -924,6 +928,12 @@ public class MainActivity extends Activity {
         }
 
         // taxa de marketplace já descontada, mas visível (transparência)
+        double taxasMaq = db.taxasMaquininhaPeriodo(iv[0], iv[1]);
+        if (taxasMaq > 0) {
+            content.addView(texto("Taxas de maquininha no período: "
+                    + brl(taxasMaq) + " (já descontadas do que entrou).",
+                    12, false, ON_SURFACE_VARIANT));
+        }
         double taxasMarket = db.taxasMarketplacePeriodo(iv[0], iv[1]);
         if (taxasMarket > 0) {
             content.addView(espaco(6));
@@ -1197,17 +1207,44 @@ public class MainActivity extends Activity {
         content.addView(espaco(8));
         content.addView(texto("Forma de pagamento", 14, true, ON_SURFACE));
         LinearLayout pagamentos = linha();
-        for (String forma : new String[]{"Pix", "Cartão (4,5%)", "Dinheiro"}) {
-            String chave = forma.startsWith("Cartão") ? "Cartão" : forma;
-            pagamentos.addView(chip(forma, pagamentoSel.equals(chave), v -> {
-                pagamentoSel = chave;
+        for (String forma : new String[]{"Pix", "Cartão débito",
+                "Cartão crédito", "Dinheiro"}) {
+            pagamentos.addView(chip(forma, pagamentoSel.equals(forma), v -> {
+                pagamentoSel = forma;
+                if (!forma.equals("Cartão crédito")) cartaoParcelas = 1;
                 mostrar("lancar");
             }));
         }
         content.addView(rolavel(pagamentos));
-        if (pagamentoSel.equals("Cartão") && !despesa)
-            content.addView(texto("A taxa de 4,5% já sai do valor que entra no seu lucro.",
+        if (pagamentoSel.startsWith("Cartão") && !despesa) {
+            Maquininha.Config cfgMaq = configMaquininha();
+            boolean debito = pagamentoSel.equals("Cartão débito");
+            if (!debito) {
+                content.addView(texto("Parcelas", 14, true, ON_SURFACE));
+                LinearLayout stepperParc = linha();
+                stepperParc.addView(pill("−", SURFACE, PRIMARY, v -> {
+                    if (cartaoParcelas > 1) { cartaoParcelas--; mostrar("lancar"); }
+                }));
+                TextView parcTxt = texto(cartaoParcelas + "x", 18, true, ON_SURFACE);
+                parcTxt.setGravity(Gravity.CENTER);
+                parcTxt.setPadding(dp(20), 0, dp(20), 0);
+                stepperParc.addView(parcTxt);
+                stepperParc.addView(pill("+", SURFACE, PRIMARY, v -> {
+                    if (cartaoParcelas < 12) { cartaoParcelas++; mostrar("lancar"); }
+                }));
+                content.addView(stepperParc);
+            }
+            int parc = debito ? 1 : cartaoParcelas;
+            double taxaMaq = cfgMaq.taxaPara(debito ? "debito" : "credito", parc);
+            int prazoMaq = cfgMaq.prazoPara(debito ? "debito" : "credito", parc);
+            content.addView(texto("Maquininha: taxa de " + pctTxt(taxaMaq)
+                    + " sai do valor; o líquido entra em A receber e dá "
+                    + "baixa sozinho em " + prazoMaq + " dia(s)"
+                    + (parc > 1 ? " (1ª parcela; as outras a cada "
+                            + cfgMaq.intervaloParcelas + " dias)" : "")
+                    + ". Ajuste em Configurações → Maquininha.",
                     12, false, ON_SURFACE_VARIANT));
+        }
 
         final EditText precoRef = preco;
         content.addView(cta("Salvar lançamento", v -> salvarLancamento(nome, custo, precoRef)));
@@ -1242,16 +1279,24 @@ public class MainActivity extends Activity {
                 db.atualizarProduto(item.id, c, p);
                 item.custo = c; item.preco = p;
             }
-            double taxa = pagamentoSel.equals("Cartão") ? 4.5 : 0;
             Db.Cliente cliente = lancClienteSel > 0 ? db.clientePorId(lancClienteSel) : null;
             boolean usaPremio = cliente != null && premioDisponivel(cliente.id) && lancAplicarPremio;
             double desconto = usaPremio && !promoEhBrinde()
                     ? prefs().getFloat("promo_valor", 10f) : 0;
             String brinde = usaPremio && promoEhBrinde()
                     ? prefs().getString("promo_brinde", "brinde") : null;
-            double recebido = db.vender(item, qtdLanc, cliente, true, pagamentoSel, taxa,
-                    desconto, brinde);
-            aviso("Venda de " + brl(recebido) + " registrada! 🎉");
+            if (pagamentoSel.startsWith("Cartão")) {
+                boolean debito = pagamentoSel.equals("Cartão débito");
+                double liquido = db.venderCartao(item, qtdLanc, cliente,
+                        configMaquininha(), debito ? "debito" : "credito",
+                        debito ? 1 : cartaoParcelas, desconto, brinde);
+                aviso("Venda no cartão: " + brl(liquido)
+                        + " líquidos a receber da maquininha. ✓");
+            } else {
+                double recebido = db.vender(item, qtdLanc, cliente, true,
+                        pagamentoSel, 0, desconto, brinde);
+                aviso("Venda de " + brl(recebido) + " registrada! 🎉");
+            }
         }
         lancNome = ""; lancCusto = ""; lancPreco = ""; qtdLanc = 1;
         lancClienteSel = 0; lancAplicarPremio = false;
@@ -2256,9 +2301,24 @@ public class MainActivity extends Activity {
         form.addView(texto("Pagamento", 13, true, ON_SURFACE_VARIANT));
         Spinner spForma = new Spinner(this);
         spForma.setMinimumHeight(dp(48));
-        String[] formas = {"Pix (já recebi)", "Pix — gerar cobrança", "Cartão (taxa 4,5%)", "Dinheiro", "Fiado (receber depois)"};
+        String[] formas = {"Pix (já recebi)", "Pix — gerar cobrança",
+                "Cartão débito (maquininha)", "Cartão crédito à vista (maquininha)",
+                "Cartão crédito parcelado (maquininha)", "Dinheiro",
+                "Fiado (receber depois)"};
         spForma.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, formas));
         form.addView(spForma);
+        form.addView(texto("Parcelas (só no crédito parcelado)", 13, true,
+                ON_SURFACE_VARIANT));
+        EditText parcelas = campo("Ex.: 3", true);
+        parcelas.setText("3");
+        form.addView(parcelas);
+        Maquininha.Config cfgVenda = configMaquininha();
+        form.addView(texto("Maquininha: débito " + pctTxt(cfgVenda.taxaDebito)
+                + " em " + cfgVenda.prazoDebito + "d • crédito "
+                + pctTxt(cfgVenda.taxaCredito) + " em " + cfgVenda.prazoCredito
+                + "d. O líquido vira conta a receber e dá baixa sozinho "
+                + "na data prevista. Taxas em Configurações → Maquininha.",
+                12, false, ON_SURFACE_VARIANT));
         TextView erroVenda = erroForm();
         form.addView(erroVenda);
         ScrollView rolagem = new ScrollView(this);
@@ -2288,16 +2348,22 @@ public class MainActivity extends Activity {
                             ? db.clientePorId(clienteVenda[0]) : null;
                     int fi = spForma.getSelectedItemPosition();
                     boolean cobrancaPix = fi == 1;
-                    boolean pago = fi != 4 && !cobrancaPix;
-                    String forma = fi == 2 ? "Cartão" : fi == 0 || cobrancaPix ? "Pix" : formas[fi];
-                    double taxa = fi == 2 ? 4.5 : 0;
+                    boolean cartao = fi >= 2 && fi <= 4;
+                    boolean pago = fi != 6 && !cobrancaPix;
+                    String forma = fi == 0 || cobrancaPix ? "Pix" : formas[fi];
                     boolean usaPremio = cliente != null && premioDisponivel(cliente.id)
                             && aplicarPremio.isChecked();
                     double desconto = usaPremio && !promoEhBrinde()
                             ? prefs().getFloat("promo_valor", 10f) : 0;
                     String brinde = usaPremio && promoEhBrinde()
                             ? prefs().getString("promo_brinde", "brinde") : null;
-                    double valor = db.vender(p, q, cliente, pago, forma, taxa, desconto, brinde);
+                    int nParcelas = fi == 4
+                            ? Math.max(2, Math.min(12, (int) lerNumero(parcelas))) : 1;
+                    double valor = cartao
+                            ? db.venderCartao(p, q, cliente, configMaquininha(),
+                                    fi == 2 ? "debito" : "credito", nParcelas,
+                                    desconto, brinde)
+                            : db.vender(p, q, cliente, pago, forma, 0, desconto, brinde);
                     long lancVenda = db.ultimoLancamentoId;
                     dlg.dismiss();
                     if (cobrancaPix) {
@@ -2309,7 +2375,9 @@ public class MainActivity extends Activity {
                                 q + "x " + p.nome + (cliente == null ? ""
                                         : " (" + cliente.nome + ")"));
                     } else {
-                        aviso(pago ? "Venda de " + brl(valor) + " registrada! 🎉"
+                        aviso(cartao ? "Venda no cartão: " + brl(valor)
+                                        + " líquidos a receber da maquininha. ✓"
+                                : pago ? "Venda de " + brl(valor) + " registrada! 🎉"
                                 : "Fiado de " + brl(valor) + " anotado. Vence em 7 dias.");
                         mostrar(telaAtual);
                     }
@@ -3328,7 +3396,15 @@ public class MainActivity extends Activity {
         if (l.vencimento != null)
             resumo.addView(texto("Vencimento: " + formatarData(l.vencimento), 14, false, ON_SURFACE));
         if (l.formaPagamento != null && !l.formaPagamento.isEmpty())
-            resumo.addView(texto("Forma: " + l.formaPagamento, 14, false, ON_SURFACE));
+            resumo.addView(texto("Forma: " + l.formaPagamento
+                    + (l.maquininha != null && !l.maquininha.isEmpty()
+                            ? " (" + l.maquininha + ")" : "")
+                    + (l.parcelas > 1 ? " • parcela " + l.parcelaNumero
+                            + "/" + l.parcelas : ""), 14, false, ON_SURFACE));
+        if (l.valorBruto > 0)
+            resumo.addView(texto("Bruto " + brl(l.valorBruto)
+                    + " − taxa da maquininha " + brl(l.taxaMaquininha)
+                    + " = líquido " + brl(l.valor), 13, false, ON_SURFACE_VARIANT));
         if (l.contratoId > 0) {
             Db.Contrato ct = db.contratoPorId(l.contratoId);
             if (ct != null) {
@@ -5626,6 +5702,24 @@ public class MainActivity extends Activity {
         content.addView(pixCard);
 
         content.addView(espaco(8));
+        content.addView(texto("Maquininha de cartão", 17, true, ON_SURFACE));
+        LinearLayout maqCard = card(SURFACE, 18);
+        maqCard.addView(texto("Venda no débito, crédito ou parcelado entra "
+                + "pelo líquido (taxa descontada), vira conta a receber e dá "
+                + "baixa sozinha na data prevista. Também dá pra importar o "
+                + "extrato CSV da maquininha sem duplicar venda.",
+                14, false, ON_SURFACE_VARIANT));
+        maqCard.addView(linhaAjuste("Taxas e prazos", resumoMaquininha(),
+                v -> dialogoConfigMaquininha()));
+        maqCard.addView(botaoLargo("Importar extrato da maquininha (CSV)",
+                SURFACE, PRIMARY, v -> importarExtratoMaquininha()));
+        maqCard.addView(texto("Exporte o extrato de vendas em CSV no app/site "
+                + "da sua maquininha (Mercado Pago, PagBank, Stone, SumUp, "
+                + "InfinitePay) e escolha o arquivo aqui.",
+                12, false, ON_SURFACE_VARIANT));
+        content.addView(maqCard);
+
+        content.addView(espaco(8));
         content.addView(texto("Backup", 17, true, ON_SURFACE));
         LinearLayout backup = cardGentil();
         backup.addView(texto("✦  Trocar de celular sem perder nada", 15, true, ON_SECONDARY_CONTAINER));
@@ -5918,6 +6012,175 @@ public class MainActivity extends Activity {
                     else mostrar(telaAtual);
                 }));
         dlg.show();
+    }
+
+
+    // ---------- v0.11: maquininha de cartão ----------
+    /** Taxas/prazos configurados pelo dono (padrão é só ponto de partida). */
+    private Maquininha.Config configMaquininha() {
+        Maquininha.Config c = new Maquininha.Config();
+        SharedPreferences pr = prefs();
+        c.nome = pr.getString("maq_nome", "");
+        if (pr.contains("maq_taxa_debito")) c.taxaDebito = pr.getFloat("maq_taxa_debito", 0f);
+        if (pr.contains("maq_prazo_debito")) c.prazoDebito = pr.getInt("maq_prazo_debito", 1);
+        if (pr.contains("maq_taxa_credito")) c.taxaCredito = pr.getFloat("maq_taxa_credito", 0f);
+        if (pr.contains("maq_prazo_credito")) c.prazoCredito = pr.getInt("maq_prazo_credito", 30);
+        if (pr.contains("maq_taxa_parcelado")) c.taxaParcelado = pr.getFloat("maq_taxa_parcelado", 0f);
+        if (pr.contains("maq_taxa_por_parcela")) c.taxaPorParcela = pr.getFloat("maq_taxa_por_parcela", 0f);
+        if (pr.contains("maq_prazo_primeira_parcela"))
+            c.prazoPrimeiraParcela = pr.getInt("maq_prazo_primeira_parcela", 30);
+        if (pr.contains("maq_intervalo_parcelas"))
+            c.intervaloParcelas = Math.max(1, pr.getInt("maq_intervalo_parcelas", 30));
+        return c;
+    }
+    private String pctTxt(double v) {
+        return String.format(new Locale("pt", "BR"), "%.2f%%", v).replace(",00%", "%");
+    }
+    private String resumoMaquininha() {
+        Maquininha.Config c = configMaquininha();
+        return (c.nome.isEmpty() ? "configurar" : c.nome + " • ")
+                + "débito " + pctTxt(c.taxaDebito) + " em " + c.prazoDebito + "d • "
+                + "crédito " + pctTxt(c.taxaCredito) + " em " + c.prazoCredito + "d";
+    }
+    private void dialogoConfigMaquininha() {
+        if (barrarSomenteLeitura()) return;
+        Maquininha.Config c = configMaquininha();
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("Informe as taxas e prazos do SEU contrato com a "
+                + "maquininha (estão no app dela ou no contrato). O Erpocket "
+                + "desconta a taxa, mostra o líquido e dá baixa sozinho na "
+                + "data prevista de recebimento.", 13, false, ON_SURFACE_VARIANT));
+        form.addView(espaco(6));
+        EditText nome = campoMaquininha(form, "Sua maquininha",
+                "Ex.: Mercado Pago Point, PagBank, Stone…", c.nome, false);
+        EditText taxaDeb = campoMaquininha(form, "Taxa do débito (%)", "Ex.: 1,99",
+                numTxt(c.taxaDebito), true);
+        EditText prazoDeb = campoMaquininha(form, "Débito cai em quantos dias?",
+                "Ex.: 1", String.valueOf(c.prazoDebito), true);
+        EditText taxaCred = campoMaquininha(form, "Taxa do crédito à vista (%)",
+                "Ex.: 4,50", numTxt(c.taxaCredito), true);
+        EditText prazoCred = campoMaquininha(form,
+                "Crédito à vista cai em quantos dias? (0 = antecipado, hoje)",
+                "Ex.: 30", String.valueOf(c.prazoCredito), true);
+        EditText taxaParc = campoMaquininha(form, "Taxa base do parcelado (%)",
+                "Ex.: 4,50", numTxt(c.taxaParcelado), true);
+        EditText taxaPorParc = campoMaquininha(form,
+                "Taxa extra por parcela além da 1ª (%)", "Ex.: 1,00",
+                numTxt(c.taxaPorParcela), true);
+        EditText prazoPrim = campoMaquininha(form,
+                "1ª parcela cai em quantos dias?", "Ex.: 30",
+                String.valueOf(c.prazoPrimeiraParcela), true);
+        EditText intervalo = campoMaquininha(form,
+                "Dias entre uma parcela e outra", "Ex.: 30",
+                String.valueOf(c.intervaloParcelas), true);
+        TextView erro = erroForm();
+        form.addView(erro);
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Maquininha de cartão")
+                .setView(rolagem)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double td = lerNumero(taxaDeb), tc = lerNumero(taxaCred);
+                    double tp = lerNumero(taxaParc), tpp = lerNumero(taxaPorParc);
+                    if (td < 0 || td >= 100 || tc < 0 || tc >= 100
+                            || tp < 0 || tp >= 100 || tpp < 0 || tpp >= 100) {
+                        mostrarErro(erro, "Taxa precisa ficar entre 0% e 100%.");
+                        return;
+                    }
+                    prefs().edit()
+                            .putString("maq_nome", nome.getText().toString().trim())
+                            .putFloat("maq_taxa_debito", (float) td)
+                            .putInt("maq_prazo_debito", Math.max(0, (int) lerNumero(prazoDeb)))
+                            .putFloat("maq_taxa_credito", (float) tc)
+                            .putInt("maq_prazo_credito", Math.max(0, (int) lerNumero(prazoCred)))
+                            .putFloat("maq_taxa_parcelado", (float) tp)
+                            .putFloat("maq_taxa_por_parcela", (float) tpp)
+                            .putInt("maq_prazo_primeira_parcela",
+                                    Math.max(0, (int) lerNumero(prazoPrim)))
+                            .putInt("maq_intervalo_parcelas",
+                                    Math.max(1, (int) lerNumero(intervalo)))
+                            .apply();
+                    aviso("Maquininha salva! Venda no cartão já entra com taxa e prazo. ✓");
+                    dlg.dismiss();
+                    mostrar(telaAtual);
+                }));
+        dlg.show();
+    }
+    private EditText campoMaquininha(LinearLayout form, String rotulo, String dica,
+                                     String valor, boolean numero) {
+        form.addView(texto(rotulo, 13, true, ON_SURFACE_VARIANT));
+        EditText e = campo(dica, numero);
+        e.setText(valor);
+        form.addView(e);
+        return e;
+    }
+    private String numTxt(double v) {
+        return String.format(new Locale("pt", "BR"), "%.2f", v);
+    }
+    /** Importar extrato CSV exportado da maquininha (sem duplicar). */
+    private void importarExtratoMaquininha() {
+        if (barrarSomenteLeitura()) return;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "text/csv", "text/comma-separated-values", "text/plain",
+                "application/vnd.ms-excel"});
+        try {
+            startActivityForResult(i, REQ_EXTRATO);
+        } catch (Exception e) {
+            aviso("Não achei um seletor de arquivos neste aparelho.");
+        }
+    }
+    private void confirmarImportacaoExtrato(String textoCsv) {
+        Maquininha.Config cfg = configMaquininha();
+        String origem = cfg.nome.isEmpty() ? "maquininha" : cfg.nome;
+        Maquininha.ResultadoCsv res = Maquininha.lerCsv(textoCsv, origem);
+        if (!res.erro.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Não deu para ler o extrato")
+                    .setMessage(res.erro)
+                    .setPositiveButton("Entendi", null)
+                    .show();
+            return;
+        }
+        double total = 0;
+        for (Maquininha.LinhaExtrato le : res.linhas) total += le.liquido;
+        new AlertDialog.Builder(this)
+                .setTitle("Importar extrato da maquininha?")
+                .setMessage(res.linhas.size() + " venda(s) reconhecida(s), "
+                        + "líquido total de " + brl(total) + "."
+                        + (res.ignoradas > 0 ? "\n" + res.ignoradas
+                                + " linha(s) ignorada(s) (cancelada/sem valor)." : "")
+                        + "\nColunas lidas: " + res.colunasReconhecidas + "."
+                        + "\n\nVenda que já estiver no app não entra de novo. "
+                        + "Cada uma vira conta a receber pelo líquido, com "
+                        + "baixa automática na data prevista.")
+                .setPositiveButton("Importar", (d, w) -> {
+                    Db.ImportacaoExtrato r = db.importarExtratoMaquininha(
+                            res.linhas, cfg.nome, cfg);
+                    try { db.baixarMaquininhaVencidas(); } catch (Exception ignored) { }
+                    new AlertDialog.Builder(this)
+                            .setTitle("Extrato importado ✓")
+                            .setMessage(r.importadas + " venda(s) nova(s) ("
+                                    + brl(r.totalLiquido) + " líquidos), "
+                                    + r.duplicadas + " já estavam no app"
+                                    + (res.ignoradas > 0 ? ", " + res.ignoradas
+                                            + " ignorada(s)" : "") + "."
+                                    + "\nConfira em A pagar / A receber → A receber.")
+                            .setPositiveButton("Beleza", null)
+                            .show();
+                    mostrar(telaAtual);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void copiarTexto(String rotulo, String texto, String mensagem) {
@@ -6715,6 +6978,13 @@ public class MainActivity extends Activity {
             if (resetAposExportar) {
                 resetAposExportar = false;
                 dialogoReset2(); // backup guardado; segue o reset
+            }
+        } else if (req == REQ_EXTRATO) {
+            if (barrarSomenteLeitura()) return;
+            try {
+                confirmarImportacaoExtrato(lerTexto(uri));
+            } catch (Exception e) {
+                aviso("Não consegui ler esse arquivo. Exporte o extrato em CSV e tente de novo.");
             }
         } else if (req == REQ_IMPORTAR) {
             if (barrarSomenteLeitura()) return;
