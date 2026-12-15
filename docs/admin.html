@@ -71,8 +71,8 @@
     <div class="logo">E</div>
     <h1>Painel admin — Erpocket</h1>
   </header>
-  <p class="sub">Solicitações de Acesso Antecipado. Aprovar cria a conta,
-    libera 3 meses e gera a mensagem pronta pra enviar.</p>
+  <p class="sub">Tudo da operação num lugar só: aprovar acesso, cobrar,
+    liberar Pro, ver usuários e métricas. Sem SQL, sem depender de ninguém.</p>
 
   <div id="aviso" class="oculto" role="alert"></div>
 
@@ -94,6 +94,75 @@
   <section id="tela-painel" class="oculto">
     <div class="card">
       <div class="row">
+        <strong>Erpocket — dono</strong>
+        <span class="spacer"></span>
+        <span id="quem" class="tiny"></span>
+        <button id="btn-sair" class="btn-ghost" type="button">Sair</button>
+      </div>
+      <div class="row" style="margin-top:14px" role="tablist">
+        <button class="btn aba" data-aba="solicitacoes" type="button">Solicitações</button>
+        <button class="btn-ghost aba" data-aba="usuarios" type="button">Usuários</button>
+        <button class="btn-ghost aba" data-aba="cobrar" type="button">Cobrar / Liberar Pro</button>
+        <button class="btn-ghost aba" data-aba="metricas" type="button">Métricas</button>
+        <button class="btn-ghost aba" data-aba="versao" type="button">Versão do app</button>
+      </div>
+    </div>
+
+    <div id="aba-usuarios" class="oculto">
+      <div class="card">
+        <div class="row">
+          <input id="busca" type="search" placeholder="Buscar por e-mail ou nome" style="flex:1">
+          <button id="btn-buscar" class="btn" type="button">Buscar</button>
+        </div>
+      </div>
+      <div id="lista-usuarios"></div>
+    </div>
+
+    <div id="aba-cobrar" class="card oculto">
+      <h2 style="margin-top:0">Cobrar e liberar Pro</h2>
+      <p class="tiny">1) Cliente chamou no WhatsApp → copie a cobrança e envie.
+        2) Ele pagou e mandou comprovante → confira no seu banco.
+        3) Preencha e clique Liberar → copie a confirmação pronta.</p>
+      <label for="cob-email">E-mail do cliente</label>
+      <input id="cob-email" type="email" placeholder="cliente@email.com">
+      <label for="cob-nome">Nome (pra mensagem)</label>
+      <input id="cob-nome" type="text" placeholder="Nome">
+      <label for="cob-plano">Plano</label>
+      <select id="cob-plano">
+        <option value="1|1490|Pro mensal — R$ 14,90">Pro mensal — R$ 14,90</option>
+        <option value="12|14900|Pro anual — R$ 149,00">Pro anual — R$ 149,00</option>
+        <option value="12|7450|Pro anual fundador (50% 1º ano) — R$ 74,50" selected>Pro anual fundador — R$ 74,50</option>
+      </select>
+      <div class="row" style="margin-top:16px">
+        <button id="btn-cobranca" class="btn-ghost" type="button">Copiar cobrança Pix</button>
+        <button id="btn-liberar" class="btn" type="button">Comprovante conferido — Liberar Pro</button>
+      </div>
+    </div>
+
+    <div id="aba-metricas" class="card oculto">
+      <h2 style="margin-top:0">Métricas</h2>
+      <div id="metricas-corpo"><p class="tiny">Carregando…</p></div>
+      <button id="btn-metricas" class="btn-ghost" type="button">Atualizar</button>
+    </div>
+
+    <div id="aba-versao" class="card oculto">
+      <h2 style="margin-top:0">Versão atual do app</h2>
+      <p class="tiny">Depois de publicar uma release no GitHub, atualize aqui:
+        quem estiver em versão antiga vê o aviso no app e atualiza com 1 toque.</p>
+      <label for="ver-numero">Versão (ex.: 0.10.1)</label>
+      <input id="ver-numero" type="text">
+      <label for="ver-url">Link direto do APK</label>
+      <input id="ver-url" type="url">
+      <label for="ver-msg">Mensagem de manutenção (opcional)</label>
+      <input id="ver-msg" type="text">
+      <div class="row" style="margin-top:16px">
+        <button id="btn-versao" class="btn" type="button">Salvar versão</button>
+      </div>
+    </div>
+
+    <div id="aba-solicitacoes">
+    <div class="card">
+      <div class="row">
         <label for="filtro" style="margin:0">Mostrar</label>
         <select id="filtro" style="width:auto">
           <option value="pendente" selected>Pendentes</option>
@@ -101,9 +170,6 @@
           <option value="recusada">Recusadas</option>
         </select>
         <button id="btn-atualizar" class="btn-ghost" type="button">Atualizar</button>
-        <span class="spacer"></span>
-        <span id="quem" class="tiny"></span>
-        <button id="btn-sair" class="btn-ghost" type="button">Sair</button>
       </div>
     </div>
 
@@ -122,6 +188,7 @@
 
     <div id="lista"></div>
     <p id="vazio" class="tiny oculto">Nenhuma solicitação neste filtro.</p>
+    </div>
   </section>
 </div>
 
@@ -358,6 +425,172 @@
       });
     } else { document.execCommand("copy"); feito(); }
   });
+
+  // ---------- painel completo (RPCs painel_*, só admin) ----------
+  function rpc(nome, args){
+    return chamar("/rest/v1/rpc/" + nome, {
+      method:"POST", body: JSON.stringify(args || {})
+    }).then(function(r){
+      return r.text().then(function(t){
+        var corpo = null; try { corpo = JSON.parse(t); } catch(e){}
+        if (r.status === 404) throw new Error(
+          "Falta rodar supabase-admin-painel.sql no Supabase → SQL Editor (uma vez só).");
+        if (!r.ok) throw new Error((corpo && corpo.message) ||
+          "Erro do servidor (HTTP " + r.status + ").");
+        return corpo;
+      });
+    });
+  }
+  function copiarTexto(texto, rotulo){
+    $("mensagem").value = texto;
+    $("resultado-aviso").classList.add("oculto");
+    $("link-wa").classList.add("oculto");
+    $("resultado").classList.remove("oculto");
+    $("resultado").scrollIntoView({behavior:"smooth"});
+    if (navigator.clipboard) navigator.clipboard.writeText(texto);
+    aviso((rotulo || "Mensagem") + " pronta abaixo e copiada.", "ok");
+  }
+  document.querySelectorAll(".aba").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var aba = btn.getAttribute("data-aba");
+      document.querySelectorAll(".aba").forEach(function(b){
+        b.className = (b === btn ? "btn aba" : "btn-ghost aba");
+      });
+      ["solicitacoes","usuarios","cobrar","metricas","versao"].forEach(function(a){
+        $("aba-" + a).classList.toggle("oculto", a !== aba);
+      });
+      if (aba === "usuarios") carregarUsuarios();
+      if (aba === "metricas") carregarMetricas();
+      if (aba === "versao") carregarVersao();
+    });
+  });
+
+  function carregarUsuarios(){
+    rpc("painel_usuarios", {p_busca: $("busca").value.trim()}).then(function(linhas){
+      var lista = $("lista-usuarios"); lista.innerHTML = "";
+      if (!linhas.length){ lista.innerHTML = '<p class="tiny">Nenhum usuário.</p>'; return; }
+      linhas.forEach(function(u){
+        var card = document.createElement("article"); card.className = "card sol";
+        var fim = u.fim ? new Date(u.fim).toLocaleDateString("pt-BR") : "sem fim";
+        var dias = u.dias_restantes == null ? "" : " · " + u.dias_restantes + " dias restantes";
+        card.innerHTML =
+          "<h3>" + escapar(u.nome || u.email) +
+          '<span class="tag">' + escapar(u.plano || "sem plano") + "</span></h3>" +
+          '<p class="meta">' + escapar(u.email) + " · " + escapar(u.perfil_status) +
+          " · vence " + escapar(fim) + escapar(dias) + "</p>" +
+          '<div class="row" style="margin-top:12px">' +
+          '<button class="btn" data-a="pro">Liberar Pro</button>' +
+          '<button class="btn-ghost" data-a="cortesia">Cortesia</button>' +
+          '<button class="btn-ghost" data-a="estender">Estender 1 mês</button>' +
+          '<button class="btn-recusar" data-a="bloquear">' +
+            (u.perfil_status === "bloqueado" ? "Desbloquear" : "Bloquear") + "</button></div>";
+        card.querySelectorAll("button[data-a]").forEach(function(btn){
+          btn.addEventListener("click", function(){
+            acaoUsuario(u, btn.getAttribute("data-a"));
+          });
+        });
+        lista.appendChild(card);
+      });
+    }).catch(function(e){ aviso(e.message, "erro"); });
+  }
+  function acaoUsuario(u, acao){
+    var promessa, pergunta;
+    if (acao === "pro"){
+      $("cob-email").value = u.email; $("cob-nome").value = u.nome || "";
+      document.querySelector('[data-aba="cobrar"]').click();
+      aviso("Confira o plano, o comprovante e clique Liberar Pro.", "ok"); return;
+    } else if (acao === "cortesia"){
+      pergunta = "Dar cortesia permanente pra " + u.email + "?";
+      promessa = function(){ return rpc("painel_cortesia", {p_email: u.email}); };
+    } else if (acao === "estender"){
+      pergunta = "Estender 1 mês de " + u.email + "?";
+      promessa = function(){ return rpc("painel_estender", {p_email: u.email, p_meses: 1}); };
+    } else {
+      var bloquear = u.perfil_status !== "bloqueado";
+      pergunta = (bloquear ? "Bloquear " : "Desbloquear ") + u.email +
+        "? Bloqueado vira somente leitura, sem perder dados.";
+      promessa = function(){ return rpc("painel_bloquear",
+        {p_email: u.email, p_bloquear: bloquear}); };
+    }
+    if (!window.confirm(pergunta)) return;
+    promessa().then(function(r){
+      aviso(String(r), "ok"); carregarUsuarios();
+    }).catch(function(e){ aviso(e.message, "erro"); });
+  }
+  $("btn-buscar").addEventListener("click", carregarUsuarios);
+
+  function planoSelecionado(){
+    var p = $("cob-plano").value.split("|");
+    return {meses: parseInt(p[0],10), centavos: parseInt(p[1],10), rotulo: p[2]};
+  }
+  $("btn-cobranca").addEventListener("click", function(){
+    var nome = $("cob-nome").value.trim() || "tudo bem";
+    var plano = planoSelecionado();
+    copiarTexto(
+      "Olá, " + nome + "! Pra assinar o " + plano.rotulo + " do Erpocket, " +
+      "é só fazer o Pix pra chave 11970435556 (telefone, Santander) " +
+      "e me mandar o comprovante aqui. Assim que eu conferir, libero seu " +
+      "acesso na hora. Qualquer dúvida, me chama!\n— Erpocket", "Cobrança");
+  });
+  $("btn-liberar").addEventListener("click", function(){
+    var email = $("cob-email").value.trim();
+    var nome = $("cob-nome").value.trim() || "tudo bem";
+    var plano = planoSelecionado();
+    if (!email){ aviso("Preencha o e-mail do cliente.", "erro"); return; }
+    if (!window.confirm("Você conferiu o comprovante no seu banco? " +
+        "Liberar " + plano.rotulo + " pra " + email + "?")) return;
+    rpc("painel_liberar_pro", {p_email: email, p_meses: plano.meses,
+      p_valor_centavos: plano.centavos, p_origem: "pix_manual"})
+    .then(function(r){
+      copiarTexto(
+        "Olá, " + nome + "! Pagamento confirmado 🎉 Seu " + plano.rotulo +
+        " do Erpocket está ativo. É só abrir o app com seu e-mail " + email +
+        " — o plano já aparece em Configurações. Obrigado pela confiança!\n— Erpocket",
+        "Confirmação");
+      aviso(String(r), "ok");
+    }).catch(function(e){ aviso(e.message, "erro"); });
+  });
+
+  function carregarMetricas(){
+    rpc("painel_metricas", {}).then(function(m){
+      var linhas = [
+        ["Usuários no total", m.usuarios_total],
+        ["Acesso gratuito ativo", m.antecipado_ativos],
+        ["Pagantes Pro", m.pro_pagantes],
+        ["Cortesias", m.cortesias],
+        ["Vencendo em 30 dias", m.vencendo_30d],
+        ["Expirados", m.expirados],
+        ["Bloqueados", m.bloqueados],
+        ["Solicitações pendentes", m.pendentes],
+        ["Receita mensal equivalente", "R$ " + Number(m.mrr_equivalente).toFixed(2).replace(".", ",")]
+      ];
+      $("metricas-corpo").innerHTML = linhas.map(function(l){
+        return "<p><strong>" + escapar(l[1]) + "</strong> · " + escapar(l[0]) + "</p>";
+      }).join("");
+    }).catch(function(e){ aviso(e.message, "erro"); });
+  }
+  $("btn-metricas").addEventListener("click", carregarMetricas);
+
+  function carregarVersao(){
+    chamar("/rest/v1/config_app?id=eq.1&select=versao_atual,url_apk,mensagem_manutencao")
+    .then(function(r){ return r.json(); }).then(function(linhas){
+      if (!linhas.length) return;
+      $("ver-numero").value = linhas[0].versao_atual || "";
+      $("ver-url").value = linhas[0].url_apk || "";
+      $("ver-msg").value = linhas[0].mensagem_manutencao || "";
+    }).catch(function(){});
+  }
+  $("btn-versao").addEventListener("click", function(){
+    rpc("painel_atualizar_config", {
+      p_versao: $("ver-numero").value.trim(),
+      p_url_apk: $("ver-url").value.trim(),
+      p_mensagem: $("ver-msg").value.trim()
+    }).then(function(r){ aviso(String(r), "ok"); })
+      .catch(function(e){ aviso(e.message, "erro"); });
+  });
+
+  // mensagem pronta fica visível em qualquer aba
+  $("tela-painel").insertBefore($("resultado"), $("aba-solicitacoes"));
 
   mostrarPainel();
 })();

@@ -35,7 +35,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const ADMIN_EMAIL = (Deno.env.get("ERPOCKET_ADMIN_EMAIL") ??
   "devsugainicolasd@gmail.com").toLowerCase();
 const APK_URL = Deno.env.get("ERPOCKET_APK_URL") ??
-  "https://github.com/NicolasSugai/erpocket/releases/tag/v0.8.1";
+  "https://github.com/NicolasSugai/erpocket/releases/download/v0.10.1/erpocket-v0.10.1.apk";
 
 // Painel roda no GitHub Pages; localhost liberado pra teste local.
 const ORIGENS_OK = [
