@@ -114,7 +114,9 @@ public class Sync {
         new Spec("lancamentos", false, "tipo", "categoria", "descricao", "valor",
                 "data", "pago", "exemplo", "cliente_id", "vencimento",
                 "fornecedor_id", "etapa", "forma_pagamento", "anexo_nome",
-                "contrato_id", "competencia", "data_baixa")
+                "contrato_id", "competencia", "data_baixa", "valor_bruto",
+                "taxa_maquininha", "parcelas", "parcela_numero", "maquininha",
+                "origem_externa")
                 .bool("pago", "exemplo")
                 .fk("cliente_id", "clientes").fk("fornecedor_id", "fornecedores")
                 .fk("contrato_id", "contratos"),

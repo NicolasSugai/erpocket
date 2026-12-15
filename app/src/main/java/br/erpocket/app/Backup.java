@@ -14,6 +14,8 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 7 (v0.11): tudo do formato 6 + maquininha (bruto/taxa/
+ * parcela/origem nos lançamentos e taxas/prazos nas configurações).
  * Formato 6 (v0.10): tudo do formato 5 + contratos recorrentes e o
  * vínculo contrato/competência nos lançamentos gerados por eles.
  * Formato 5 (v0.7): tudo do formato 4 + pagamentos Pix/boleto, chave Pix
@@ -26,7 +28,7 @@ import java.util.Locale;
  * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
  * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
  * por arquivo; acima disso vai só o nome, e o resumo avisa).
- * A leitura aceita os formatos 1 a 6 (backup antigo, sem contratos,
+ * A leitura aceita os formatos 1 a 7 (backup antigo, sem contratos,
  * importa normal — a lista de contratos vem vazia).
  *
  * Formato 1 (v0.3):
@@ -42,8 +44,8 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 6;
-    public static final String VERSAO_APP = "0.10.1";
+    public static final int FORMATO = 7;
+    public static final String VERSAO_APP = "0.11";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -104,7 +106,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 8);
+        raiz.put("schema", 9);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -131,6 +133,14 @@ public class Backup {
         config.put("atividades_negocio", prefs.getString("atividades_negocio", ""));
         config.put("limite_mei", (double) prefs.getFloat("limite_mei", 81000f));
         config.put("das_mensal", (double) prefs.getFloat("das_mensal", 0f));
+        // maquininha (v0.11): taxas/prazos do contrato do dono
+        config.put("maq_nome", prefs.getString("maq_nome", ""));
+        for (String k : new String[]{"maq_taxa_debito", "maq_taxa_credito",
+                "maq_taxa_parcelado", "maq_taxa_por_parcela"})
+            config.put(k, (double) prefs.getFloat(k, 0f));
+        for (String k : new String[]{"maq_prazo_debito", "maq_prazo_credito",
+                "maq_prazo_primeira_parcela", "maq_intervalo_parcelas"})
+            config.put(k, prefs.getInt(k, 0));
         raiz.put("config", config);
 
         JSONArray produtos = new JSONArray();
@@ -174,6 +184,12 @@ public class Backup {
             o.put("contrato_id", l.contratoId);
             o.put("data_baixa", nulo(l.dataBaixa));
             o.put("competencia", nulo(l.competencia));
+            o.put("valor_bruto", l.valorBruto);
+            o.put("taxa_maquininha", l.taxaMaquininha);
+            o.put("parcelas", Math.max(1, l.parcelas));
+            o.put("parcela_numero", Math.max(1, l.parcelaNumero));
+            o.put("maquininha", nulo(l.maquininha));
+            o.put("origem_externa", nulo(l.origemExterna));
             if (pastaAnexos != null && l.anexoNome != null && !l.anexoNome.isEmpty()) {
                 java.io.File arq = new java.io.File(pastaAnexos, l.anexoNome);
                 if (arq.exists() && arq.length() <= 2 * 1024 * 1024) {
@@ -336,6 +352,16 @@ public class Backup {
                 d.configExtra.put("limite_mei", config.optDouble("limite_mei", 81000));
             if (config.has("das_mensal"))
                 d.configExtra.put("das_mensal", config.optDouble("das_mensal", 0));
+            if (config.has("maq_nome"))
+                d.configExtra.put("maq_nome", config.optString("maq_nome", ""));
+            for (String k : new String[]{"maq_taxa_debito", "maq_taxa_credito",
+                    "maq_taxa_parcelado", "maq_taxa_por_parcela"})
+                if (config.has(k))
+                    d.configExtra.put(k, config.optDouble(k, 0));
+            for (String k : new String[]{"maq_prazo_debito", "maq_prazo_credito",
+                    "maq_prazo_primeira_parcela", "maq_intervalo_parcelas"})
+                if (config.has(k))
+                    d.configExtra.put(k, config.optInt(k, 0));
         }
         try {
             JSONArray produtos = raiz.optJSONArray("produtos");
@@ -391,6 +417,12 @@ public class Backup {
                 l.dataBaixa = baixa.isEmpty()
                         ? (l.pago ? l.data : "") : dataValida(baixa);
                 l.competencia = o.optString("competencia", "");
+                l.valorBruto = o.optDouble("valor_bruto", 0);
+                l.taxaMaquininha = o.optDouble("taxa_maquininha", 0);
+                l.parcelas = Math.max(1, o.optInt("parcelas", 1));
+                l.parcelaNumero = Math.max(1, o.optInt("parcela_numero", 1));
+                l.maquininha = o.optString("maquininha", "");
+                l.origemExterna = o.optString("origem_externa", "");
                 l.anexoNome = o.optString("anexo_nome", "")
                         .replaceAll("[^A-Za-z0-9._-]", "_");
                 String b64 = o.optString("anexo_base64", "");

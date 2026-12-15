@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.erpocket.app"
-    android:versionCode="12" android:versionName="0.10.1">
+    android:versionCode="13" android:versionName="0.11">
     <!-- Avisos locais (v0.4): notificação diária de contas/estoque/prêmios.
          Sem servidor; se a permissão for negada, fica só a central interna. -->
     <!-- v0.9: internet para conta/plano + sync/backup na nuvem (Supabase); app segue offline-first -->

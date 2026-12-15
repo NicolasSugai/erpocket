@@ -74,6 +74,8 @@ public class Manutencao extends BroadcastReceiver {
         Sync sync = new Sync(ctx, db, conta);
         SharedPreferences prefs = ctx.getSharedPreferences(
                 "erpocket", Context.MODE_PRIVATE);
+        // 0a) maquininha: baixa das parcelas cuja data prevista chegou
+        try { db.baixarMaquininhaVencidas(); } catch (Exception ignored) { }
         // 0) cobranças de contrato do período (somente leitura não gera)
         try {
             if (conta.podeEditarAgora()) db.gerarCobrancasContratos(false);

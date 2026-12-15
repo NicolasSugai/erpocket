@@ -71,6 +71,10 @@ public class Db extends SQLiteOpenHelper {
         /** Data em que o dinheiro entrou/saiu (baixa). O lucro do mês
          *  conta por ela: fiado de dezembro recebido em janeiro é de janeiro. */
         public String dataBaixa = "";
+        /** Maquininha (v0.11): bruto/taxa da venda, parcela e origem. */
+        public double valorBruto, taxaMaquininha;
+        public int parcelas = 1, parcelaNumero = 1;
+        public String maquininha = "", origemExterna = "";
     }
     /**
      * Contrato recorrente (v0.10): serviço/produto/revenda cobrado todo
@@ -108,7 +112,7 @@ public class Db extends SQLiteOpenHelper {
     /** Id do lançamento criado na última venda (para vincular pedido de marketplace). */
     public long ultimoLancamentoId = 0;
 
-    public Db(Context ctx) { super(ctx, "erpocket.db", null, 8); }
+    public Db(Context ctx) { super(ctx, "erpocket.db", null, 9); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE produtos(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, custo REAL, preco REAL, estoque INTEGER, exemplo INTEGER DEFAULT 0, tipo TEXT DEFAULT 'produto', arquivado INTEGER DEFAULT 0, estoque_minimo INTEGER DEFAULT 5)");
@@ -118,7 +122,21 @@ public class Db extends SQLiteOpenHelper {
         criarTabelasV3(db);
         criarTabelasV6(db);
         criarTabelasV8(db);
+        criarTabelasV9(db);
         criarSync(db);
+    }
+    /** v0.11: maquininha — bruto/taxa/parcela/origem no lançamento. */
+    private void criarTabelasV9(SQLiteDatabase db) {
+        addColuna(db, "lancamentos", "valor_bruto", "REAL DEFAULT 0");
+        addColuna(db, "lancamentos", "taxa_maquininha", "REAL DEFAULT 0");
+        addColuna(db, "lancamentos", "parcelas", "INTEGER DEFAULT 1");
+        addColuna(db, "lancamentos", "parcela_numero", "INTEGER DEFAULT 1");
+        addColuna(db, "lancamentos", "maquininha", "TEXT DEFAULT ''");
+        addColuna(db, "lancamentos", "origem_externa", "TEXT DEFAULT ''");
+        // importação de extrato nunca duplica a mesma venda/parcela
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_lanc_origem_externa"
+                + " ON lancamentos(origem_externa)"
+                + " WHERE origem_externa IS NOT NULL AND origem_externa<>''");
     }
     private void criarTabelasV6(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS pagamentos(id INTEGER PRIMARY KEY AUTOINCREMENT, lancamento_id INTEGER DEFAULT 0, pedido_market_id INTEGER DEFAULT 0, cliente_id INTEGER DEFAULT 0, tipo TEXT DEFAULT '', codigo TEXT DEFAULT '', valor REAL DEFAULT 0, status TEXT DEFAULT 'aguardando', data_criacao TEXT DEFAULT '', data_confirmacao TEXT DEFAULT '', comprovante_nome TEXT DEFAULT '', txid TEXT DEFAULT '')");
@@ -193,6 +211,7 @@ public class Db extends SQLiteOpenHelper {
             criarTabelasV8(db);
             criarSync(db);
         }
+        if (o < 9) criarTabelasV9(db); // v0.11 maquininha (só adiciona)
     }
 
     /** Tabelas que sincronizam com a nuvem (v0.9). */
@@ -502,6 +521,18 @@ public class Db extends SQLiteOpenHelper {
             if (cpi >= 0 && !c.isNull(cpi)) l.competencia = c.getString(cpi);
             int dbi = c.getColumnIndex("data_baixa");
             if (dbi >= 0 && !c.isNull(dbi)) l.dataBaixa = c.getString(dbi);
+            int vbi = c.getColumnIndex("valor_bruto");
+            if (vbi >= 0 && !c.isNull(vbi)) l.valorBruto = c.getDouble(vbi);
+            int tmi = c.getColumnIndex("taxa_maquininha");
+            if (tmi >= 0 && !c.isNull(tmi)) l.taxaMaquininha = c.getDouble(tmi);
+            int pai = c.getColumnIndex("parcelas");
+            if (pai >= 0 && !c.isNull(pai)) l.parcelas = Math.max(1, c.getInt(pai));
+            int pni = c.getColumnIndex("parcela_numero");
+            if (pni >= 0 && !c.isNull(pni)) l.parcelaNumero = Math.max(1, c.getInt(pni));
+            int mqi = c.getColumnIndex("maquininha");
+            if (mqi >= 0 && !c.isNull(mqi)) l.maquininha = c.getString(mqi);
+            int oei = c.getColumnIndex("origem_externa");
+            if (oei >= 0 && !c.isNull(oei)) l.origemExterna = c.getString(oei);
             out.add(l);
         }
         c.close(); return out;
@@ -612,6 +643,12 @@ public class Db extends SQLiteOpenHelper {
                 v.put("contrato_id", l.contratoId);
                 v.put("competencia", l.competencia == null ? "" : l.competencia);
                 v.put("data_baixa", l.dataBaixa == null ? "" : l.dataBaixa);
+                v.put("valor_bruto", l.valorBruto);
+                v.put("taxa_maquininha", l.taxaMaquininha);
+                v.put("parcelas", Math.max(1, l.parcelas));
+                v.put("parcela_numero", Math.max(1, l.parcelaNumero));
+                v.put("maquininha", l.maquininha == null ? "" : l.maquininha);
+                v.put("origem_externa", l.origemExterna == null ? "" : l.origemExterna);
                 db.insertOrThrow("lancamentos", null, v);
             }
             for (Pedido p : pedidos) {
@@ -753,6 +790,222 @@ public class Db extends SQLiteOpenHelper {
         }
         ultimoLancamentoId = lancId;
         return pago ? liquido : total;
+    }
+
+
+    // ---------- v0.11: maquininha de cartão ----------
+    /**
+     * Venda no cartão (débito/crédito/parcelado): baixa estoque, grava o
+     * pedido e cria 1 conta a receber por parcela, pelo líquido (bruto
+     * menos a taxa configurada), com vencimento na data prevista de
+     * recebimento. Prazo 0 (antecipado) entra já recebido. A baixa das
+     * parcelas futuras é automática na data (baixarMaquininhaVencidas).
+     * Retorna o líquido total.
+     */
+    public double venderCartao(Produto p, int qtd, Cliente cliente,
+                               Maquininha.Config cfg, String modalidade,
+                               int parcelas, double descontoPct, String brinde) {
+        SQLiteDatabase db = getWritableDatabase();
+        double totalBruto = p.preco * qtd;
+        double total = totalBruto * (1 - descontoPct / 100.0);
+        if (!p.servico()) {
+            ContentValues v = new ContentValues();
+            v.put("estoque", Math.max(0, p.estoque - qtd));
+            db.update("produtos", v, "id=?", new String[]{String.valueOf(p.id)});
+        }
+        ContentValues ped = new ContentValues();
+        ped.put("produto_id", p.id);
+        ped.put("cliente_id", cliente == null ? 0 : cliente.id);
+        ped.put("qtd", qtd); ped.put("total", total); ped.put("data", hoje());
+        ped.put("exemplo", 0);
+        db.insert("pedidos", null, ped);
+        String forma = Maquininha.rotuloForma(modalidade, parcelas);
+        String desc = "Venda: " + qtd + "x " + p.nome
+                + (cliente == null ? "" : " (" + cliente.nome + ")")
+                + " • " + forma
+                + (cfg.nome == null || cfg.nome.isEmpty() ? "" : " (" + cfg.nome + ")")
+                + (descontoPct > 0 ? " • fidelidade −" + (int) descontoPct + "%" : "")
+                + (brinde != null ? " • brinde: " + brinde : "");
+        double liquido = gravarRecebiveisCartao(db, desc, total, cfg, modalidade,
+                parcelas, hoje(), cliente == null ? 0 : cliente.id, "");
+        if (cliente != null && (descontoPct > 0 || brinde != null)) {
+            ContentValues r = new ContentValues();
+            r.put("cliente_id", cliente.id); r.put("data", hoje());
+            r.put("descricao", brinde != null ? "Brinde: " + brinde
+                    : "Desconto de fidelidade de " + (int) descontoPct + "%");
+            r.put("valor", totalBruto - total);
+            db.insert("fidelidade_resgates", null, r);
+        }
+        return liquido;
+    }
+
+    /**
+     * Grava os recebíveis de uma venda no cartão. Cada parcela: valor =
+     * líquido da parcela, vencimento = data prevista; já vencida na
+     * criação (prazo 0 ou extrato antigo) entra recebida naquela data.
+     */
+    private double gravarRecebiveisCartao(SQLiteDatabase db, String desc,
+                                         double bruto, Maquininha.Config cfg,
+                                         String modalidade, int parcelas,
+                                         String dataVenda, long clienteId,
+                                         String origemExternaBase) {
+        java.util.List<Maquininha.Parcela> agenda =
+                Maquininha.agenda(bruto, cfg, modalidade, parcelas, dataVenda);
+        double taxaPct = cfg.taxaPara(modalidade, agenda.size());
+        double liquidoTotal = 0;
+        for (Maquininha.Parcela par : agenda) {
+            boolean recebido = par.vencimento.compareTo(hoje()) <= 0;
+            String d = desc + (par.total > 1
+                    ? " • parcela " + par.numero + "/" + par.total : "");
+            long id = addLanc(db, "receita", "Vendas", d, par.valor, dataVenda,
+                    recebido, clienteId, recebido ? null : par.vencimento, false);
+            ContentValues v = new ContentValues();
+            v.put("forma_pagamento", Maquininha.rotuloForma(modalidade, par.total));
+            v.put("valor_bruto", Maquininha.arredondar(bruto / par.total));
+            v.put("taxa_maquininha",
+                    Maquininha.arredondar(bruto * taxaPct / 100.0 / par.total));
+            v.put("parcelas", par.total);
+            v.put("parcela_numero", par.numero);
+            v.put("maquininha", cfg.nome == null ? "" : cfg.nome);
+            if (origemExternaBase != null && !origemExternaBase.isEmpty())
+                v.put("origem_externa", origemExternaBase + ":" + par.numero);
+            if (recebido) v.put("data_baixa", par.vencimento);
+            else v.put("vencimento", par.vencimento);
+            db.update("lancamentos", v, "id=?", new String[]{String.valueOf(id)});
+            if (ultimoLancamentoId == 0 || par.numero == 1) ultimoLancamentoId = id;
+            liquidoTotal += par.valor;
+        }
+        return Maquininha.arredondar(liquidoTotal);
+    }
+
+    /** Resultado da importação de extrato da maquininha. */
+    public static class ImportacaoExtrato {
+        public int importadas, duplicadas, ignoradas;
+        public double totalLiquido;
+    }
+
+    /**
+     * Importa linhas do extrato CSV: cada venda vira recebível(is) pelo
+     * líquido do próprio extrato (taxa real, não a configurada), com a
+     * data de recebimento do arquivo quando ela vem; sem ela, usa o
+     * prazo configurado. Dedup por hash (origem_externa único): importar
+     * o mesmo arquivo de novo não duplica nada.
+     */
+    public ImportacaoExtrato importarExtratoMaquininha(
+            java.util.List<Maquininha.LinhaExtrato> linhas, String nomeMaquininha,
+            Maquininha.Config cfg) {
+        ImportacaoExtrato r = new ImportacaoExtrato();
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Maquininha.LinhaExtrato le : linhas) {
+                // linha de 1 parcela específica ou venda toda parcelada
+                int totalParcelas = le.parcelaNumero > 0 ? le.parcelas : le.parcelas;
+                String chave = le.hash + ":" + Math.max(1, le.parcelaNumero);
+                if (conta("SELECT COUNT(*) FROM lancamentos WHERE origem_externa=?",
+                        chave) > 0) {
+                    r.duplicadas++;
+                    continue;
+                }
+                Maquininha.Config c = new Maquininha.Config();
+                c.nome = nomeMaquininha;
+                c.intervaloParcelas = cfg.intervaloParcelas;
+                // taxa real do extrato, não a do cadastro
+                double taxaPct = le.bruto > 0
+                        ? (le.bruto - le.liquido) / le.bruto * 100.0 : 0;
+                if (le.parcelaNumero > 0) {
+                    // o líquido da linha já é o da parcela
+                    c.taxaDebito = c.taxaCredito = c.taxaParcelado = taxaPct;
+                    c.taxaPorParcela = 0;
+                    String venc = !le.dataRecebimento.isEmpty()
+                            ? le.dataRecebimento
+                            : Maquininha.deslocarDias(le.data,
+                                    cfg.prazoPara(le.modalidade, totalParcelas)
+                                    + (le.parcelaNumero - 1) * cfg.intervaloParcelas);
+                    boolean recebido = venc.compareTo(hoje()) <= 0;
+                    String desc = le.descricao + " • "
+                            + Maquininha.rotuloForma(le.modalidade, totalParcelas)
+                            + " • parcela " + le.parcelaNumero + "/" + totalParcelas
+                            + (nomeMaquininha.isEmpty() ? "" : " (" + nomeMaquininha + ")");
+                    long id = addLanc(db, "receita", "Vendas", desc, le.liquido,
+                            le.data, recebido, 0, recebido ? null : venc, false);
+                    ContentValues v = new ContentValues();
+                    v.put("forma_pagamento",
+                            Maquininha.rotuloForma(le.modalidade, totalParcelas));
+                    v.put("valor_bruto", le.bruto);
+                    v.put("taxa_maquininha", le.taxaValor);
+                    v.put("parcelas", totalParcelas);
+                    v.put("parcela_numero", le.parcelaNumero);
+                    v.put("maquininha", nomeMaquininha);
+                    v.put("origem_externa", chave);
+                    v.put("vencimento", venc);
+                    if (recebido) v.put("data_baixa", venc);
+                    db.update("lancamentos", v, "id=?",
+                            new String[]{String.valueOf(id)});
+                    r.totalLiquido += le.liquido;
+                } else {
+                    // venda toda: agenda pelas parcelas, líquido do extrato
+                    double taxaTotalPct = totalParcelas > 1
+                            ? taxaPct : taxaPct;
+                    c.taxaDebito = c.taxaCredito = c.taxaParcelado = taxaTotalPct;
+                    c.taxaPorParcela = 0;
+                    c.prazoDebito = cfg.prazoDebito;
+                    c.prazoCredito = cfg.prazoCredito;
+                    c.prazoPrimeiraParcela = cfg.prazoPrimeiraParcela;
+                    if (!le.dataRecebimento.isEmpty()) {
+                        int prazo = diasEntre(le.data, le.dataRecebimento);
+                        c.prazoDebito = c.prazoCredito = c.prazoPrimeiraParcela =
+                                Math.max(0, prazo);
+                    }
+                    String desc = le.descricao + " • "
+                            + Maquininha.rotuloForma(le.modalidade, totalParcelas)
+                            + (nomeMaquininha.isEmpty() ? "" : " (" + nomeMaquininha + ")");
+                    // gravarRecebiveisCartao usa hash:numero; aqui a chave
+                    // de dedup é hash:1..N — mesma convenção
+                    r.totalLiquido += gravarRecebiveisCartao(db, desc, le.bruto, c,
+                            le.modalidade, totalParcelas, le.data, 0, le.hash);
+                }
+                r.importadas++;
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        r.totalLiquido = Maquininha.arredondar(r.totalLiquido);
+        return r;
+    }
+
+    /**
+     * Baixa automática da maquininha: parcela cuja data prevista chegou
+     * entra como recebida NAQUELA data (o lucro conta no mês certo,
+     * mesmo se o app só abrir dias depois). Retorna quantas baixou.
+     */
+    public int baixarMaquininhaVencidas() {
+        SQLiteDatabase db = getWritableDatabase();
+        Cursor c = db.rawQuery("SELECT id, vencimento FROM lancamentos"
+                + " WHERE tipo='receita' AND pago=0 AND exemplo=0"
+                + " AND forma_pagamento LIKE 'Cartão%'"
+                + " AND vencimento IS NOT NULL AND vencimento<>''"
+                + " AND vencimento<=?", new String[]{hoje()});
+        java.util.List<Object[]> vencidas = new ArrayList<>();
+        while (c.moveToNext()) vencidas.add(new Object[]{c.getLong(0), c.getString(1)});
+        c.close();
+        for (Object[] par : vencidas) {
+            ContentValues v = new ContentValues();
+            v.put("pago", 1); v.put("etapa", "concluido");
+            v.put("data_baixa", (String) par[1]);
+            db.update("lancamentos", v, "id=?",
+                    new String[]{String.valueOf(par[0])});
+            registrarEtapa(db, (Long) par[0], "concluido");
+        }
+        return vencidas.size();
+    }
+
+    /** Taxas de maquininha já descontadas das vendas recebidas do período. */
+    public double taxasMaquininhaPeriodo(String inicio, String fim) {
+        return soma("SELECT SUM(taxa_maquininha) FROM lancamentos"
+                + " WHERE tipo='receita' AND pago=1 AND taxa_maquininha>0 AND "
+                + DATA_CAIXA + ">=? AND " + DATA_CAIXA + "<=?", inicio, fim);
     }
 
     public void marcarPago(long id) {
