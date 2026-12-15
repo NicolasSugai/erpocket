@@ -73,7 +73,7 @@ public class Avisos extends BroadcastReceiver {
                     && l.vencimento.compareTo(hoje) <= 0) vencendo++;
             if ("verificacao".equals(l.etapa)) liberacao++;
         }
-        for (Db.Produto p : db.produtos())
+        for (Db.Produto p : db.produtosAtivos())
             if (!p.servico() && p.estoque <= 5) estoque++;
         if (prefs.getBoolean("promo_ativa", false)) {
             int n = Math.max(1, prefs.getInt("promo_n", 10));

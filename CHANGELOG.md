@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.5.0] - 2026-12-15
+
+Correções do teste no aparelho + cadastros de verdade:
+
+- **Cadastro de cliente corrigido**: só o nome é obrigatório (WhatsApp e
+  resto opcionais, com máscara), erro aparece dentro do formulário sem
+  fechar e perder o digitado, aviso de nome duplicado, e o cliente novo
+  sempre aparece na lista (busca/filtro não escondem mais). Busca de
+  cliente pelo nome ao vender, lançar, criar pedido e conta a prazo,
+  com cadastro na hora sem perder o que já foi preenchido
+- **Editar, arquivar e excluir item** do catálogo (produto e serviço):
+  toque no card edita nome, custo, preço, estoque e tipo; com histórico
+  de vendas, arquivar é o caminho recomendado (some do catálogo, histórico
+  fica, dá pra reativar); excluir mantém os lançamentos de dinheiro
+- **Pedido com vários itens**: itens do catálogo ou avulsos, quantidade e
+  preço por item, cliente vinculado ou criado na hora, taxa, total
+  calculado na hora, situação editável; editar e excluir pedido também.
+  Concluir baixa o estoque de todos os itens e gera uma venda só
+  (fidelidade conta 1 compra)
+- **Reset de fábrica** em Configurações → Backup: "Apagar todos os dados
+  e recomeçar", com resumo do que apaga, opção de exportar backup antes,
+  confirmação digitando APAGAR e escolha de recomeçar vazio ou com
+  dados de exemplo. Apaga banco, anexos e ajustes
+- Máscaras de WhatsApp e moeda nos formulários; teclado certo por campo
+- Backup formato 3 (item arquivado, itens do pedido, grupo de compra);
+  formatos 1 e 2 continuam importáveis. Banco v4, migração segura
+
 ## [0.4.0] - 2026-12-15
 
 Clientes de verdade, fidelidade, avisos, contas com etapas e pedidos de

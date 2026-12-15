@@ -55,9 +55,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * Erpocket v0.4 — design "Warm Clarity" (Google Stitch).
+ * Erpocket v0.5 — design "Warm Clarity" (Google Stitch).
+ * v0.5: cadastro de cliente corrigido (erro na tela, sem sumir da lista),
+ * editar/arquivar/excluir item, pedido com vários itens, busca de cliente
+ * ao vender e reset de fábrica nas Configurações.
  * Relatórios, Lançamento Rápido, Catálogo, Gestão de Clientes (ficha,
  * fidelidade), Avisos, Contas a pagar/receber com etapas (pedido ->
  * nota -> conferir -> liberar -> pago), Pedidos de marketplace
@@ -95,6 +100,7 @@ public class MainActivity extends Activity {
     private String abaContas = "pagar"; // pagar | receber
     private long lancClienteSel = 0;    // cliente escolhido no lançamento rápido
     private boolean lancAplicarPremio = false;
+    private boolean resetAposExportar = false; // voltou do exportar p/ o reset
 
     private static final int REQ_EXPORTAR = 1001;
     private static final int REQ_IMPORTAR = 1002;
@@ -457,8 +463,69 @@ public class MainActivity extends Activity {
         catch (Exception ex) { return 0; }
     }
     private double parseNum(String s) {
-        try { return Double.parseDouble(s.trim().replace(",", ".")); }
-        catch (Exception ex) { return 0; }
+        try {
+            String t = s.trim().replace("R$", "").replace(" ", "");
+            if (t.contains(",")) t = t.replace(".", "").replace(",", ".");
+            return Double.parseDouble(t);
+        } catch (Exception ex) { return 0; }
+    }
+    /** Máscara simples de WhatsApp: (11) 98765-4321 enquanto digita. */
+    private void mascaraWhatsApp(EditText e) {
+        e.addTextChangedListener(new TextWatcher() {
+            private boolean formatando;
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                if (formatando) return;
+                String d = s.toString().replaceAll("\\D", "");
+                if (d.length() > 11) d = d.substring(0, 11);
+                StringBuilder f = new StringBuilder();
+                if (!d.isEmpty()) f.append("(").append(d.substring(0, Math.min(2, d.length())));
+                if (d.length() > 2) f.append(") ").append(d.substring(2, Math.min(7, d.length())));
+                if (d.length() > 7) f.append("-").append(d.substring(7));
+                formatando = true;
+                e.setText(f.toString());
+                e.setSelection(f.length());
+                formatando = false;
+            }
+        });
+    }
+    /** Máscara de moeda: digita só números, vira 1.234,56. */
+    private void mascaraMoeda(EditText e) {
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.addTextChangedListener(new TextWatcher() {
+            private boolean formatando;
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                if (formatando) return;
+                String d = s.toString().replaceAll("\\D", "");
+                formatando = true;
+                if (d.isEmpty()) {
+                    e.setText("");
+                } else {
+                    double v = Long.parseLong(d) / 100.0;
+                    String f = String.format(new Locale("pt", "BR"), "%,.2f", v);
+                    e.setText(f);
+                    e.setSelection(f.length());
+                }
+                formatando = false;
+            }
+        });
+    }
+    private String moedaCampo(double v) {
+        return v <= 0 ? "" : String.format(new Locale("pt", "BR"), "%,.2f", v);
+    }
+    /** Linha de erro dentro do formulário (nunca falhar em silêncio). */
+    private TextView erroForm() {
+        TextView t = texto("", 13, true, ERROR);
+        t.setVisibility(View.GONE);
+        t.setPadding(0, dp(6), 0, dp(2));
+        return t;
+    }
+    private void mostrarErro(TextView erro, String msg) {
+        erro.setText("⚠ " + msg);
+        erro.setVisibility(View.VISIBLE);
     }
     private String pct(double v) { return String.format(new Locale("pt", "BR"), "%.0f%%", v); }
 
@@ -658,7 +725,7 @@ public class MainActivity extends Activity {
 
         // insight de margem (sugestão gentil com dado real)
         Db.Produto menor = null;
-        for (Db.Produto p : db.produtos())
+        for (Db.Produto p : db.produtosAtivos())
             if (p.preco > 0 && p.custo > 0 && (menor == null || p.margem() < menor.margem())) menor = p;
         if (menor != null && menor.margem() < 45) {
             double sugerido = menor.custo / (1 - 0.45);
@@ -687,7 +754,7 @@ public class MainActivity extends Activity {
                 i -> { filtroRetorno = filtros[i]; mostrar("relatorios"); }));
 
         List<Db.Produto> itens = new ArrayList<>();
-        for (Db.Produto p : db.produtos())
+        for (Db.Produto p : db.produtosAtivos())
             if (filtroRetorno.equals("todos") || filtroRetorno.equals(p.tipo)) itens.add(p);
         Collections.sort(itens, (a, b) -> Double.compare(retorno(b), retorno(a)));
         if (itens.isEmpty())
@@ -723,7 +790,7 @@ public class MainActivity extends Activity {
     }
     private double margemMedia() {
         double soma = 0; int n = 0;
-        for (Db.Produto p : db.produtos()) if (p.preco > 0) { soma += p.margem(); n++; }
+        for (Db.Produto p : db.produtosAtivos()) if (p.preco > 0) { soma += p.margem(); n++; }
         return n == 0 ? 0 : soma / n;
     }
     /**
@@ -909,41 +976,30 @@ public class MainActivity extends Activity {
         if (!despesa) {
             content.addView(espaco(8));
             content.addView(texto("Cliente (opcional)", 14, true, ON_SURFACE));
-            List<Db.Cliente> clientes = db.clientes();
-            Spinner spCliente = new Spinner(this);
-            String[] nomesCli = new String[clientes.size() + 1];
-            nomesCli[0] = "Sem cliente / venda avulsa";
-            int preSel = 0;
-            for (int i = 0; i < clientes.size(); i++) {
-                nomesCli[i + 1] = clientes.get(i).nome;
-                if (clientes.get(i).id == lancClienteSel) preSel = i + 1;
-            }
-            spCliente.setAdapter(new ArrayAdapter<>(this,
-                    android.R.layout.simple_spinner_dropdown_item, nomesCli));
-            spCliente.setSelection(preSel);
-            spCliente.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-                public void onItemSelected(android.widget.AdapterView<?> pai, View v, int pos, long id) {
-                    long novoSel = pos == 0 ? 0 : clientes.get(pos - 1).id;
-                    if (novoSel != lancClienteSel) { lancClienteSel = novoSel; mostrar("lancar"); }
+            LinearLayout fidContainer = new LinearLayout(this);
+            fidContainer.setOrientation(LinearLayout.VERTICAL);
+            Runnable atualizarFidLanc = () -> {
+                fidContainer.removeAllViews();
+                String prog = textoProgressoFidelidade(lancClienteSel);
+                if (prog != null) {
+                    fidContainer.addView(texto("✦ " + prog, 13, true, SECONDARY));
+                    if (premioDisponivel(lancClienteSel)) {
+                        CheckBox aplicar = new CheckBox(this);
+                        aplicar.setText("Aplicar prêmio nesta venda: " + promoDescricao());
+                        aplicar.setChecked(lancAplicarPremio);
+                        aplicar.setOnCheckedChangeListener(
+                                (b, marcado) -> lancAplicarPremio = marcado);
+                        fidContainer.addView(aplicar);
+                    }
                 }
-                public void onNothingSelected(android.widget.AdapterView<?> pai) { }
+            };
+            SeletorCliente selLanc = montarSeletorCliente(lancClienteSel, id -> {
+                lancClienteSel = id;
+                atualizarFidLanc.run();
             });
-            content.addView(spCliente);
-            LinearLayout lbNovo = linha();
-            lbNovo.addView(pill("+ Cadastrar cliente agora", SURFACE, PRIMARY,
-                    v -> dialogoCliente(null, id -> { lancClienteSel = id; mostrar("lancar"); })));
-            content.addView(lbNovo);
-            String prog = textoProgressoFidelidade(lancClienteSel);
-            if (prog != null) {
-                content.addView(texto("✦ " + prog, 13, true, SECONDARY));
-                if (premioDisponivel(lancClienteSel)) {
-                    CheckBox aplicar = new CheckBox(this);
-                    aplicar.setText("Aplicar prêmio nesta venda: " + promoDescricao());
-                    aplicar.setChecked(lancAplicarPremio);
-                    aplicar.setOnCheckedChangeListener((b, marcado) -> lancAplicarPremio = marcado);
-                    content.addView(aplicar);
-                }
-            }
+            content.addView(selLanc.view);
+            content.addView(fidContainer);
+            atualizarFidLanc.run();
         }
 
         content.addView(espaco(8));
@@ -1006,6 +1062,92 @@ public class MainActivity extends Activity {
         lancNome = ""; lancCusto = ""; lancPreco = ""; qtdLanc = 1;
         lancClienteSel = 0; lancAplicarPremio = false;
         mostrar("relatorios");
+    }
+
+    /**
+     * Seletor de cliente com busca pelo nome + cadastro na hora.
+     * Usado em Vender, Lançamento Rápido, Pedido e Nova conta.
+     * (Substitui o Spinner antigo, que resetava a seleção sozinho.)
+     */
+    private class SeletorCliente {
+        LinearLayout view;
+        EditText busca;
+        LinearLayout sugestoes;
+        TextView status;
+        long selecionado = 0;
+        String nomeSelecionado = "";
+        boolean programatico;
+        java.util.function.LongConsumer aoMudar;
+        void selecionar(long id) {
+            Db.Cliente cl = id > 0 ? db.clientePorId(id) : null;
+            selecionado = cl == null ? 0 : cl.id;
+            nomeSelecionado = cl == null ? "" : cl.nome;
+            programatico = true;
+            busca.setText(nomeSelecionado);
+            busca.setSelection(nomeSelecionado.length());
+            programatico = false;
+            sugestoes.removeAllViews();
+            status.setText(cl == null ? "" : "✓ Cliente: " + cl.nome);
+            if (aoMudar != null) aoMudar.accept(selecionado);
+        }
+    }
+    private SeletorCliente montarSeletorCliente(long preSelecionado,
+                                                java.util.function.LongConsumer aoMudar) {
+        SeletorCliente sel = new SeletorCliente();
+        sel.aoMudar = aoMudar;
+        sel.view = new LinearLayout(this);
+        sel.view.setOrientation(LinearLayout.VERTICAL);
+        sel.busca = campo("Buscar cliente pelo nome… (opcional)", false);
+        sel.busca.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        sel.view.addView(sel.busca);
+        sel.sugestoes = new LinearLayout(this);
+        sel.sugestoes.setOrientation(LinearLayout.VERTICAL);
+        sel.view.addView(sel.sugestoes);
+        sel.status = texto("", 13, true, PRIMARY);
+        sel.view.addView(sel.status);
+        LinearLayout lb = linha();
+        lb.addView(pill("+ Cadastrar cliente agora", SURFACE, PRIMARY,
+                v -> dialogoCliente(null, id -> sel.selecionar(id))));
+        sel.view.addView(lb);
+        sel.busca.addTextChangedListener(simples(textoDigitado -> {
+            if (sel.programatico) return;
+            String termo = textoDigitado.trim().toLowerCase(Locale.ROOT);
+            if (!textoDigitado.trim().equals(sel.nomeSelecionado)) {
+                sel.selecionado = 0;
+                sel.nomeSelecionado = "";
+                sel.status.setText("");
+                if (sel.aoMudar != null) sel.aoMudar.accept(0L);
+            }
+            sel.sugestoes.removeAllViews();
+            if (termo.isEmpty()) return;
+            int mostrados = 0;
+            for (Db.Cliente cl : db.clientes()) {
+                if (mostrados >= 5) break;
+                if (cl.nome == null
+                        || !cl.nome.toLowerCase(Locale.ROOT).contains(termo)) continue;
+                mostrados++;
+                TextView opcao = texto("👤 " + cl.nome
+                        + (cl.telefone != null && !cl.telefone.isEmpty()
+                                ? "  •  " + cl.telefone : ""), 15, false, ON_SURFACE);
+                opcao.setBackground(rounded(SURFACE, 12, OUTLINE_VARIANT, 1));
+                opcao.setPadding(dp(14), dp(12), dp(14), dp(12));
+                opcao.setMinHeight(dp(48));
+                opcao.setForeground(ripple(12));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.setMargins(0, dp(3), 0, dp(3));
+                opcao.setLayoutParams(lp);
+                final long idCl = cl.id;
+                opcao.setOnClickListener(v -> sel.selecionar(idCl));
+                sel.sugestoes.addView(opcao);
+            }
+            if (mostrados == 0)
+                sel.sugestoes.addView(texto(
+                        "Nenhum cliente com esse nome. Cadastre no botão abaixo 👇",
+                        13, false, ON_SURFACE_VARIANT));
+        }));
+        if (preSelecionado > 0) sel.selecionar(preSelecionado);
+        return sel;
     }
 
     // ---------- 3. Gestão de Clientes ----------
@@ -1213,17 +1355,35 @@ public class MainActivity extends Activity {
             aviso("Não consegui abrir o WhatsApp.");
         }
     }
-    /** Cadastro completo de cliente (novo ou edição). aoSalvar recebe o id. */
+    /**
+     * Cadastro de cliente: rápido (nome + WhatsApp) com "mais dados"
+     * opcional. Só o nome é obrigatório. Erro aparece na tela e o
+     * formulário NÃO fecha perdendo o que foi digitado (bug da v0.4).
+     */
     private void dialogoCliente(Db.Cliente existente, java.util.function.LongConsumer aoSalvar) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
         EditText nome = campo("Nome do cliente *", false);
-        EditText tel = campo("WhatsApp (ex.: (11) 98765-4321)", false);
+        nome.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText tel = campo("WhatsApp (opcional)", false);
         tel.setInputType(InputType.TYPE_CLASS_PHONE);
+        mascaraWhatsApp(tel);
+        LinearLayout maisDados = new LinearLayout(this);
+        maisDados.setOrientation(LinearLayout.VERTICAL);
+        maisDados.setVisibility(existente == null ? View.GONE : View.VISIBLE);
         EditText doc = campo("CPF ou CNPJ (opcional)", false);
+        doc.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText endereco = campo("Endereço (opcional)", false);
         EditText obs = campo("Observações (opcional)", false);
+        maisDados.addView(doc); maisDados.addView(endereco); maisDados.addView(obs);
+        TextView alternar = pill(existente == null ? "＋ Mais dados (opcional)" : "－ Menos dados",
+                SURFACE, PRIMARY, null);
+        alternar.setOnClickListener(v -> {
+            boolean mostrarMais = maisDados.getVisibility() != View.VISIBLE;
+            maisDados.setVisibility(mostrarMais ? View.VISIBLE : View.GONE);
+            alternar.setText(mostrarMais ? "－ Menos dados" : "＋ Mais dados (opcional)");
+        });
         if (existente != null) {
             nome.setText(existente.nome);
             tel.setText(existente.telefone);
@@ -1231,36 +1391,74 @@ public class MainActivity extends Activity {
             endereco.setText(existente.endereco);
             obs.setText(existente.observacoes);
         }
-        form.addView(nome); form.addView(tel); form.addView(doc);
-        form.addView(endereco); form.addView(obs);
+        TextView erro = erroForm();
+        form.addView(nome); form.addView(tel);
+        LinearLayout lbAlt = linha();
+        lbAlt.addView(alternar);
+        form.addView(lbAlt);
+        form.addView(maisDados);
+        form.addView(erro);
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(form);
-        new AlertDialog.Builder(this)
+        final boolean[] confirmouDuplicado = {false};
+        AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle(existente == null ? "Cadastrar cliente" : "Editar cliente")
                 .setView(rolagem)
-                .setPositiveButton("Salvar", (d, w) -> {
-                    String n = nome.getText().toString().trim();
-                    if (n.isEmpty()) { aviso("Dê um nome ao cliente"); return; }
-                    long id;
-                    if (existente == null) {
-                        id = db.addCliente(n, tel.getText().toString().trim(),
-                                doc.getText().toString().trim(),
-                                endereco.getText().toString().trim(),
-                                obs.getText().toString().trim());
-                        aviso("Cliente cadastrado! ✓");
-                    } else {
-                        id = existente.id;
-                        db.atualizarCliente(id, n, tel.getText().toString().trim(),
-                                doc.getText().toString().trim(),
-                                endereco.getText().toString().trim(),
-                                obs.getText().toString().trim());
-                        aviso("Cliente atualizado! ✓");
-                    }
-                    if (aoSalvar != null) aoSalvar.accept(id);
-                    else mostrar(telaAtual);
-                })
+                .setPositiveButton("Salvar cliente", null)
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String n = nome.getText().toString().trim();
+                    if (n.isEmpty()) {
+                        mostrarErro(erro, "Falta o nome do cliente. "
+                                + "Só ele é obrigatório — o resto é opcional.");
+                        nome.requestFocus();
+                        return;
+                    }
+                    if (existente == null && !confirmouDuplicado[0]) {
+                        Db.Cliente igual = db.clientePorNome(n);
+                        if (igual != null) {
+                            confirmouDuplicado[0] = true;
+                            mostrarErro(erro, "Já existe um cliente chamado \"" + igual.nome
+                                    + "\". Se for outra pessoa, toque em Salvar de novo.");
+                            return;
+                        }
+                    }
+                    try {
+                        long id;
+                        if (existente == null) {
+                            id = db.addCliente(n, tel.getText().toString().trim(),
+                                    doc.getText().toString().trim(),
+                                    endereco.getText().toString().trim(),
+                                    obs.getText().toString().trim());
+                            if (id <= 0) throw new IllegalStateException("insert");
+                            aviso("Cliente " + n + " cadastrado! ✓");
+                        } else {
+                            id = existente.id;
+                            db.atualizarCliente(id, n, tel.getText().toString().trim(),
+                                    doc.getText().toString().trim(),
+                                    endereco.getText().toString().trim(),
+                                    obs.getText().toString().trim());
+                            aviso("Cliente atualizado! ✓");
+                        }
+                        dlg.dismiss();
+                        if (aoSalvar != null) {
+                            aoSalvar.accept(id);
+                        } else {
+                            // cliente novo aparece na lista: limpa busca/filtro
+                            // que poderiam escondê-lo (bug relatado na v0.4)
+                            buscaClientes = "";
+                            filtroClientes = "todos";
+                            mostrar(telaAtual);
+                        }
+                    } catch (Exception e) {
+                        mostrarErro(erro, "Não consegui salvar agora. "
+                                + "Confira o nome e tente de novo — nada foi perdido.");
+                    }
+                }));
+        dlg.show();
+        nome.requestFocus();
     }
 
     // ---------- fidelidade / promoções ----------
@@ -1484,7 +1682,7 @@ public class MainActivity extends Activity {
     // ---------- 4. Catálogo ----------
     private void telaCatalogo() {
         content.addView(topoPrincipal());
-        List<Db.Produto> todos = db.produtos();
+        List<Db.Produto> todos = db.produtosAtivos();
         content.addView(texto("Catálogo", 22, true, ON_SURFACE));
         content.addView(texto(todos.size() + (todos.size() == 1 ? " item ativo" : " itens ativos")
                 + " • Margem média " + pct(margemMedia()), 13, false, ON_SURFACE_VARIANT));
@@ -1523,9 +1721,40 @@ public class MainActivity extends Activity {
         preencher.run();
 
         content.addView(espaco(8));
-        LinearLayout lb = linha();
-        lb.addView(pill("+ Novo item", SURFACE, PRIMARY, v -> dialogoProduto()));
-        content.addView(lb);
+        content.addView(botaoLargo("+ Novo item", PRIMARY, Color.WHITE,
+                v -> dialogoProduto()));
+
+        // arquivados: fora do catálogo, histórico preservado
+        List<Db.Produto> arquivados = new ArrayList<>();
+        for (Db.Produto prod : db.produtos()) if (prod.arquivado) arquivados.add(prod);
+        if (!arquivados.isEmpty()) {
+            content.addView(espaco(10));
+            content.addView(texto("Arquivados (" + arquivados.size() + ")", 17, true, ON_SURFACE));
+            content.addView(texto("Fora do catálogo e das vendas. O histórico continua guardado.",
+                    13, false, ON_SURFACE_VARIANT));
+            for (Db.Produto prod : arquivados) {
+                LinearLayout c = card(SURFACE_VARIANT, 16);
+                LinearLayout lt = linha();
+                lt.addView(textoUmaLinha(prod.nome, 15, true, ON_SURFACE_VARIANT),
+                        new LinearLayout.LayoutParams(0, -2, 1));
+                lt.addView(texto(brl(prod.preco), 15, true, ON_SURFACE_VARIANT));
+                c.addView(lt);
+                c.addView(espaco(6));
+                LinearLayout acoes = linha();
+                acoes.addView(pill("Reativar", SURFACE, PRIMARY, v -> {
+                    db.arquivarProduto(prod.id, false);
+                    aviso(prod.nome + " voltou pro catálogo ✓");
+                    mostrar("catalogo");
+                }));
+                View esp = espaco(0);
+                esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+                acoes.addView(esp);
+                acoes.addView(pill("Excluir", SURFACE, ERROR,
+                        v -> confirmarExcluirProduto(prod)));
+                c.addView(acoes);
+                content.addView(c);
+            }
+        }
     }
     private void preencherCatalogo(LinearLayout lista, List<Db.Produto> todos) {
         lista.removeAllViews();
@@ -1568,8 +1797,14 @@ public class MainActivity extends Activity {
         rodape.addView(margem);
         TextView lucro = texto("  Lucro unitário: " + brl(p.preco - p.custo), 13, false, ON_SURFACE_VARIANT);
         rodape.addView(lucro, new LinearLayout.LayoutParams(0, -2, 1));
-        rodape.addView(pill("Vender", SURFACE, PRIMARY, v -> dialogoVender(p)));
+        rodape.addView(pill("Editar", SURFACE, PRIMARY, v -> dialogoEditarProduto(p)));
+        View esp = espaco(0);
+        esp.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        rodape.addView(esp);
+        rodape.addView(pill("Vender", PRIMARY, Color.WHITE, v -> dialogoVender(p)));
         c.addView(rodape);
+        c.setForeground(ripple(18));
+        c.setOnClickListener(v -> dialogoEditarProduto(p));
         return c;
     }
     private void dialogoVender(Db.Produto p) {
@@ -1585,42 +1820,29 @@ public class MainActivity extends Activity {
         EditText qtd = campo("1", true);
         qtd.setText("1");
         form.addView(qtd);
-        List<Db.Cliente> clientes = db.clientes();
         form.addView(texto("Cliente (opcional)", 13, true, ON_SURFACE_VARIANT));
-        Spinner spCliente = new Spinner(this);
-        String[] nomesCli = new String[clientes.size() + 1];
-        nomesCli[0] = "Sem cliente / venda avulsa";
-        int preSel = 0;
-        for (int i = 0; i < clientes.size(); i++) {
-            nomesCli[i + 1] = clientes.get(i).nome;
-            if (clientes.get(i).id == clientePreSel) preSel = i + 1;
-        }
-        spCliente.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, nomesCli));
-        spCliente.setSelection(preSel);
-        form.addView(spCliente);
-        TextView novoCli = pill("+ Cadastrar cliente agora", SURFACE, PRIMARY, null);
-        form.addView(novoCli);
         TextView avisoFid = texto("", 13, true, SECONDARY);
-        form.addView(avisoFid);
         CheckBox aplicarPremio = new CheckBox(this);
         aplicarPremio.setText("Aplicar prêmio de fidelidade");
         aplicarPremio.setChecked(true);
         aplicarPremio.setVisibility(View.GONE);
-        form.addView(aplicarPremio);
+        final long[] clienteVenda = {0};
         Runnable atualizarFid = () -> {
-            int ci = spCliente.getSelectedItemPosition();
-            Db.Cliente cl = ci == 0 ? null : clientes.get(ci - 1);
-            String prog = cl == null ? null : textoProgressoFidelidade(cl.id);
+            String prog = clienteVenda[0] > 0
+                    ? textoProgressoFidelidade(clienteVenda[0]) : null;
             avisoFid.setText(prog == null ? "" : "✦ " + prog);
-            aplicarPremio.setVisibility(cl != null && premioDisponivel(cl.id)
-                    ? View.VISIBLE : View.GONE);
-            if (cl != null && premioDisponivel(cl.id))
-                aplicarPremio.setText("Aplicar prêmio: " + promoDescricao());
+            boolean premio = clienteVenda[0] > 0 && premioDisponivel(clienteVenda[0]);
+            aplicarPremio.setVisibility(premio ? View.VISIBLE : View.GONE);
+            if (premio) aplicarPremio.setText("Aplicar prêmio: " + promoDescricao());
         };
-        spCliente.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(android.widget.AdapterView<?> pai, View v, int pos, long id) { atualizarFid.run(); }
-            public void onNothingSelected(android.widget.AdapterView<?> pai) { }
+        SeletorCliente selVenda = montarSeletorCliente(clientePreSel, id -> {
+            clienteVenda[0] = id;
+            atualizarFid.run();
         });
+        clienteVenda[0] = selVenda.selecionado;
+        form.addView(selVenda.view);
+        form.addView(avisoFid);
+        form.addView(aplicarPremio);
         atualizarFid.run();
         form.addView(texto("Pagamento", 13, true, ON_SURFACE_VARIANT));
         Spinner spForma = new Spinner(this);
@@ -1634,8 +1856,8 @@ public class MainActivity extends Activity {
                 .setView(rolagem)
                 .setPositiveButton("Confirmar venda", (d, w) -> {
                     int q = Math.max(1, (int) lerNumero(qtd));
-                    int ci = spCliente.getSelectedItemPosition();
-                    Db.Cliente cliente = ci == 0 ? null : clientes.get(ci - 1);
+                    Db.Cliente cliente = clienteVenda[0] > 0
+                            ? db.clientePorId(clienteVenda[0]) : null;
                     int fi = spForma.getSelectedItemPosition();
                     boolean pago = fi != 3;
                     String forma = fi == 1 ? "Cartão" : formas[fi];
@@ -1653,38 +1875,156 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancelar", null)
                 .create();
-        novoCli.setOnClickListener(v -> {
-            dlg.dismiss();
-            dialogoCliente(null, id -> dialogoVender(p, id));
-        });
         dlg.show();
     }
-    private void dialogoProduto() {
+    private void dialogoProduto() { dialogoItem(null); }
+    private void dialogoEditarProduto(Db.Produto existente) { dialogoItem(existente); }
+
+    /** Novo item ou edição: nome, tipo, custo, preço e estoque ajustável. */
+    private void dialogoItem(Db.Produto existente) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("Tipo", 13, true, ON_SURFACE_VARIANT));
         Spinner spTipo = new Spinner(this);
         spTipo.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Produto", "Serviço"}));
-        EditText nome = campo("Nome do item", false);
+        if (existente != null && existente.servico()) spTipo.setSelection(1);
+        form.addView(spTipo);
+        EditText nome = campo("Nome do item *", false);
+        nome.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText custo = campo("Quanto custou pra você (R$)", true);
+        mascaraMoeda(custo);
         EditText preco = campo("Preço de venda (R$)", true);
-        EditText estoque = campo("Quantidade em estoque (produto)", true);
-        form.addView(spTipo); form.addView(nome); form.addView(custo);
-        form.addView(preco); form.addView(estoque);
-        new AlertDialog.Builder(this)
-                .setTitle("Novo item")
-                .setView(form)
-                .setPositiveButton("Salvar", (d, w) -> {
-                    if (nome.getText().toString().trim().isEmpty()) { aviso("Dê um nome ao item"); return; }
-                    boolean servico = spTipo.getSelectedItemPosition() == 1;
-                    db.addProduto(nome.getText().toString().trim(), lerNumero(custo), lerNumero(preco),
-                            servico ? 0 : (int) lerNumero(estoque), servico ? "servico" : "produto");
-                    aviso("Item salvo!");
+        mascaraMoeda(preco);
+        EditText estoque = campo("Quantidade em estoque", true);
+        estoque.setInputType(InputType.TYPE_CLASS_NUMBER);
+        if (existente != null) {
+            nome.setText(existente.nome);
+            custo.setText(moedaCampo(existente.custo));
+            preco.setText(moedaCampo(existente.preco));
+            estoque.setText(String.valueOf(existente.estoque));
+        }
+        form.addView(nome); form.addView(custo); form.addView(preco);
+        LinearLayout blocoEstoque = new LinearLayout(this);
+        blocoEstoque.setOrientation(LinearLayout.VERTICAL);
+        blocoEstoque.addView(texto("Estoque atual (ajuste quando quiser)", 13, true,
+                ON_SURFACE_VARIANT));
+        blocoEstoque.addView(estoque);
+        form.addView(blocoEstoque);
+        Runnable ajustarTipo = () -> blocoEstoque.setVisibility(
+                spTipo.getSelectedItemPosition() == 1 ? View.GONE : View.VISIBLE);
+        spTipo.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> pai, View v, int pos, long id) {
+                ajustarTipo.run();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> pai) { }
+        });
+        ajustarTipo.run();
+        TextView erro = erroForm();
+        form.addView(erro);
+        if (existente != null) {
+            int historico = db.historicoProduto(existente.id);
+            form.addView(texto(historico > 0
+                    ? "Este item já tem " + historico + " venda(s) no histórico."
+                    : "Este item ainda não foi vendido.", 13, false, ON_SURFACE_VARIANT));
+        }
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(existente == null ? "Novo item" : "Editar item")
+                .setView(rolagem)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton("Cancelar", null);
+        if (existente != null)
+            builder.setNeutralButton(existente.arquivado ? "Reativar" : "Arquivar", null);
+        AlertDialog dlg = builder.create();
+        dlg.setOnShowListener(d -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String n = nome.getText().toString().trim();
+                if (n.isEmpty()) {
+                    mostrarErro(erro, "Falta o nome do item.");
+                    nome.requestFocus();
+                    return;
+                }
+                boolean servico = spTipo.getSelectedItemPosition() == 1;
+                int est = servico ? 0 : Math.max(0, (int) lerNumero(estoque));
+                try {
+                    if (existente == null) {
+                        long id = db.addProduto(n, lerNumero(custo), lerNumero(preco), est,
+                                servico ? "servico" : "produto");
+                        if (id <= 0) throw new IllegalStateException("insert");
+                        aviso("Item " + n + " salvo! ✓");
+                    } else {
+                        db.atualizarProdutoCompleto(existente.id, n, lerNumero(custo),
+                                lerNumero(preco), est, servico ? "servico" : "produto");
+                        aviso("Item atualizado! ✓");
+                    }
+                    dlg.dismiss();
                     mostrar("catalogo");
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                } catch (Exception e) {
+                    mostrarErro(erro, "Não consegui salvar agora. Tente de novo.");
+                }
+            });
+            if (existente != null) {
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                    db.arquivarProduto(existente.id, !existente.arquivado);
+                    aviso(existente.arquivado
+                            ? existente.nome + " voltou pro catálogo ✓"
+                            : existente.nome + " arquivado. Histórico guardado.");
+                    dlg.dismiss();
+                    mostrar("catalogo");
+                });
+            }
+        });
+        dlg.show();
+        if (existente != null) {
+            // excluir fica dentro da edição, em vermelho, sem poluir o card
+            LinearLayout lbExcluir = linha();
+            lbExcluir.setPadding(0, dp(10), 0, 0);
+            lbExcluir.addView(pill("🗑 Excluir item", SURFACE, ERROR, v -> {
+                dlg.dismiss();
+                confirmarExcluirProduto(existente);
+            }));
+            form.addView(lbExcluir);
+        }
+    }
+
+    /** Excluir item: com histórico, arquivar é o caminho recomendado. */
+    private void confirmarExcluirProduto(Db.Produto p) {
+        int historico = db.historicoProduto(p.id);
+        if (historico > 0 && !p.arquivado) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Excluir \"" + p.nome + "\"?")
+                    .setMessage("Este item já foi vendido " + historico + " vez(es).\n\n"
+                            + "• Arquivar (recomendado): some do catálogo e das vendas, "
+                            + "e o histórico fica guardado. Dá pra reativar depois.\n"
+                            + "• Excluir mesmo assim: o item some de vez; os lançamentos "
+                            + "de dinheiro continuam, mas sem o vínculo com o item.")
+                    .setPositiveButton("Arquivar", (d, w) -> {
+                        db.arquivarProduto(p.id, true);
+                        aviso(p.nome + " arquivado. Histórico guardado.");
+                        mostrar("catalogo");
+                    })
+                    .setNeutralButton("Excluir mesmo assim", (d, w) -> excluirProdutoDeVez(p))
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("Excluir \"" + p.nome + "\"?")
+                    .setMessage(historico > 0
+                            ? "O item some de vez. Os lançamentos de dinheiro continuam, "
+                              + "mas sem o vínculo com o item. Isso não tem desfazer."
+                            : "O item será apagado do catálogo. Isso não tem desfazer.")
+                    .setPositiveButton("Excluir", (d, w) -> excluirProdutoDeVez(p))
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+        }
+    }
+    private void excluirProdutoDeVez(Db.Produto p) {
+        db.excluirProduto(p.id);
+        aviso(p.nome + " excluído.");
+        mostrar("catalogo");
     }
 
     // ---------- Meu dinheiro (lançamentos) ----------
@@ -1886,7 +2226,7 @@ public class MainActivity extends Activity {
             }
         }
         if (prefs().getBoolean("aviso_estoque", true)) {
-            for (Db.Produto p : db.produtos()) {
+            for (Db.Produto p : db.produtosAtivos()) {
                 if (p.servico() || p.estoque > 5) continue;
                 total++;
                 content.addView(cardAviso("⚠ Estoque baixo",
@@ -2138,24 +2478,35 @@ public class MainActivity extends Activity {
         EditText desc = campo(compra ? "O que você comprou?" : "O que você vendeu a prazo?", false);
         form.addView(desc);
         EditText valor = campo("Valor (R$)", true);
+        mascaraMoeda(valor);
         form.addView(valor);
         form.addView(texto(compra ? "Fornecedor" : "Cliente", 13, true, ON_SURFACE_VARIANT));
+        final long[] quemSel = {0};
         Spinner spQuem = new Spinner(this);
         List<String> nomes = new ArrayList<>();
-        nomes.add(compra ? "Sem fornecedor" : "Sem cliente");
         List<Long> ids = new ArrayList<>();
-        ids.add(0L);
-        if (compra) {
+        Runnable preencherFornecedores = () -> {
+            nomes.clear(); ids.clear();
+            nomes.add("Sem fornecedor"); ids.add(0L);
             for (Db.Fornecedor f : db.fornecedores()) { nomes.add(f.nome); ids.add(f.id); }
+            spQuem.setAdapter(new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_dropdown_item, nomes));
+        };
+        if (compra) {
+            preencherFornecedores.run();
+            form.addView(spQuem);
+            LinearLayout lbNovo = linha();
+            lbNovo.addView(pill("+ Cadastrar fornecedor", SURFACE, PRIMARY, v ->
+                    dialogoFornecedor(null, id -> {
+                        preencherFornecedores.run();
+                        int pos = ids.indexOf(id);
+                        if (pos >= 0) spQuem.setSelection(pos);
+                    })));
+            form.addView(lbNovo);
         } else {
-            for (Db.Cliente cl : db.clientes()) { nomes.add(cl.nome); ids.add(cl.id); }
+            SeletorCliente selConta = montarSeletorCliente(0, id -> quemSel[0] = id);
+            form.addView(selConta.view);
         }
-        spQuem.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, nomes));
-        form.addView(spQuem);
-        TextView novoQuem = pill(compra ? "+ Cadastrar fornecedor" : "+ Cadastrar cliente",
-                SURFACE, PRIMARY, null);
-        form.addView(novoQuem);
         form.addView(texto("Vencimento (dd/mm/aaaa)", 13, true, ON_SURFACE_VARIANT));
         EditText venc = campo(formatarData(Db.deslocarDias(Db.hoje(), 7)), false);
         venc.setText(formatarData(Db.deslocarDias(Db.hoje(), 7)));
@@ -2178,7 +2529,7 @@ public class MainActivity extends Activity {
                     if (dsc.isEmpty()) dsc = compra ? "Compra" : "Venda a prazo";
                     String vencIso = parseDataBr(venc.getText().toString().trim());
                     if (vencIso == null) { aviso("Vencimento no formato dd/mm/aaaa"); return; }
-                    long quemId = ids.get(spQuem.getSelectedItemPosition());
+                    long quemId = compra ? ids.get(spQuem.getSelectedItemPosition()) : quemSel[0];
                     long id = db.addConta(compra ? "despesa" : "receita",
                             compra ? "Fornecedor" : "Vendas", dsc, v,
                             compra ? 0 : quemId, compra ? quemId : 0,
@@ -2190,11 +2541,6 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancelar", null)
                 .create();
-        novoQuem.setOnClickListener(v -> {
-            dlg.dismiss();
-            if (compra) dialogoFornecedor(null, id -> dialogoNovaConta(true));
-            else dialogoCliente(null, id -> dialogoNovaConta(false));
-        });
         dlg.show();
     }
 
@@ -2289,14 +2635,14 @@ public class MainActivity extends Activity {
                 ON_SECONDARY_CONTAINER));
         content.addView(info);
         LinearLayout acoes = linha();
-        acoes.addView(chip("+ Importar pedido", false, v -> dialogoImportarPedido()));
+        acoes.addView(chip("+ Novo pedido", false, v -> dialogoPedido(null)));
         acoes.addView(chip("Colar JSON/CSV", false, v -> dialogoColarPedidos()));
         content.addView(rolavel(acoes));
         content.addView(espaco(6));
 
         List<Db.PedidoMarket> pedidos = db.pedidosMarket();
         if (pedidos.isEmpty())
-            content.addView(texto("Nenhum pedido ainda. Importe o primeiro no botão acima.",
+            content.addView(texto("Nenhum pedido ainda. Cadastre o primeiro no botão acima.",
                     14, false, ON_SURFACE_VARIANT));
         for (Db.PedidoMarket pm : pedidos) {
             LinearLayout c = card(SURFACE, 16);
@@ -2335,6 +2681,9 @@ public class MainActivity extends Activity {
                 "pedidos", null));
         LinearLayout resumo = card(SURFACE, 18);
         resumo.addView(texto(pm.itemNome, 17, true, ON_SURFACE));
+        for (Db.ItemPedido it : itensDoPedido(pm))
+            resumo.addView(texto("• " + it.qtd + "x " + it.nome + " — "
+                    + brl(it.preco * it.qtd), 14, false, ON_SURFACE));
         resumo.addView(texto(pm.qtd + " un. • " + brl(pm.total)
                 + (pm.taxa > 0 ? " • taxa " + brl(pm.taxa) + " • sobra " + brl(pm.total - pm.taxa) : ""),
                 15, false, ON_SURFACE));
@@ -2365,6 +2714,15 @@ public class MainActivity extends Activity {
                 }
             }));
         }
+        LinearLayout lbEditar = linha();
+        lbEditar.addView(pill("✎ Editar pedido", SURFACE, PRIMARY,
+                v -> dialogoPedido(pm)));
+        View espEd = espaco(0);
+        espEd.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lbEditar.addView(espEd);
+        lbEditar.addView(pill("🗑 Excluir", SURFACE, ERROR,
+                v -> confirmarExcluirPedido(pm)));
+        content.addView(lbEditar);
         if (!"concluido".equals(pm.status) && !"cancelado".equals(pm.status)) {
             LinearLayout lb = linha();
             lb.addView(pill("Cancelar pedido", SURFACE, SECONDARY, v -> {
@@ -2382,7 +2740,58 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Concluir: vincula/cria cliente, gera venda (baixa estoque se item existe). */
+    /** Itens do pedido (JSON v0.5) ou item único dos pedidos antigos. */
+    private List<Db.ItemPedido> itensDoPedido(Db.PedidoMarket pm) {
+        List<Db.ItemPedido> itens = new ArrayList<>();
+        if (pm.itensJson != null && !pm.itensJson.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(pm.itensJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    Db.ItemPedido it = new Db.ItemPedido();
+                    it.nome = o.optString("nome", "");
+                    it.produtoId = o.optLong("produto_id", 0);
+                    it.qtd = Math.max(1, o.optInt("qtd", 1));
+                    it.preco = o.optDouble("preco", 0);
+                    if (!it.nome.isEmpty()) itens.add(it);
+                }
+            } catch (Exception ignored) { }
+        }
+        if (itens.isEmpty()) {
+            Db.ItemPedido it = new Db.ItemPedido();
+            it.nome = pm.itemNome;
+            Db.Produto noCatalogo = db.produtoPorNome(pm.itemNome);
+            it.produtoId = noCatalogo == null ? 0 : noCatalogo.id;
+            it.qtd = Math.max(1, pm.qtd);
+            it.preco = pm.qtd > 0 ? pm.total / pm.qtd : pm.total;
+            itens.add(it);
+        }
+        return itens;
+    }
+    private String itensParaJson(List<Db.ItemPedido> itens) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Db.ItemPedido it : itens) {
+                JSONObject o = new JSONObject();
+                o.put("nome", it.nome);
+                o.put("produto_id", it.produtoId);
+                o.put("qtd", it.qtd);
+                o.put("preco", it.preco);
+                arr.put(o);
+            }
+            return arr.toString();
+        } catch (Exception e) { return ""; }
+    }
+    private String resumoItens(List<Db.ItemPedido> itens) {
+        StringBuilder sb = new StringBuilder();
+        for (Db.ItemPedido it : itens) {
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(it.qtd).append("x ").append(it.nome);
+        }
+        return sb.toString();
+    }
+
+    /** Concluir: vincula/cria cliente, gera a venda e baixa o estoque. */
     private void concluirPedido(Db.PedidoMarket pm) {
         Db.Cliente cliente = pm.clienteId > 0 ? db.clientePorId(pm.clienteId) : null;
         if (cliente == null && pm.clienteNome != null && !pm.clienteNome.trim().isEmpty()) {
@@ -2392,81 +2801,320 @@ public class MainActivity extends Activity {
                 cliente = db.clientePorId(id);
             }
         }
-        Db.Produto item = db.produtoPorNome(pm.itemNome);
-        long lancId;
-        if (item != null) {
-            double taxaPct = pm.total > 0 ? pm.taxa / pm.total * 100.0 : 0;
-            // preço do pedido pode diferir do catálogo: ajusta temporariamente
-            double precoOriginal = item.preco;
-            item.preco = pm.qtd > 0 ? pm.total / pm.qtd : pm.total;
-            db.vender(item, pm.qtd, cliente, true,
-                    Marketplace.nomeOrigem(pm.origem), taxaPct);
-            item.preco = precoOriginal;
-            lancId = db.ultimoLancamentoId;
-        } else {
-            lancId = db.addLanc("receita", "Vendas",
-                    "Pedido " + Marketplace.nomeOrigem(pm.origem) + " #" + pm.codigo
-                            + ": " + pm.qtd + "x " + pm.itemNome,
-                    pm.total - pm.taxa, true, cliente == null ? 0 : cliente.id, null);
+        List<Db.ItemPedido> itens = itensDoPedido(pm);
+        // item sem vínculo mas com nome igual ao catálogo baixa estoque também
+        for (Db.ItemPedido it : itens) {
+            if (it.produtoId <= 0) {
+                Db.Produto noCatalogo = db.produtoPorNome(it.nome);
+                if (noCatalogo != null) it.produtoId = noCatalogo.id;
+            }
         }
+        String descricao = "Pedido " + Marketplace.nomeOrigem(pm.origem) + " #" + pm.codigo
+                + ": " + resumoItens(itens)
+                + (cliente == null ? "" : " (" + cliente.nome + ")");
+        long lancId = db.registrarVendaPedido(cliente == null ? 0 : cliente.id,
+                itens, pm.total, pm.taxa, descricao);
         db.atualizarPedidoMarket(pm.id, "concluido",
                 cliente == null ? 0 : cliente.id, lancId);
         aviso("Pedido concluído! " + brl(pm.total - pm.taxa) + " no seu dinheiro. 🎉");
         mostrar("pedidos");
     }
 
-    private void dialogoImportarPedido() {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
-        form.addView(texto("De onde veio?", 13, true, ON_SURFACE_VARIANT));
-        Spinner spOrigem = new Spinner(this);
-        spOrigem.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Mercado Livre", "Shopee", "Manual"}));
-        form.addView(spOrigem);
-        EditText codigo = campo("Código do pedido *", false);
-        EditText cliente = campo("Nome do cliente", false);
-        EditText item = campo("Item vendido *", false);
-        EditText qtd = campo("Quantidade", true);
-        qtd.setText("1");
-        EditText total = campo("Valor total do pedido (R$) *", true);
-        EditText taxa = campo("Taxa do marketplace (R$)", true);
-        form.addView(codigo); form.addView(cliente); form.addView(item);
-        form.addView(qtd); form.addView(total); form.addView(taxa);
-        ScrollView rolagem = new ScrollView(this);
-        rolagem.addView(form);
+    private void confirmarExcluirPedido(Db.PedidoMarket pm) {
+        boolean concluido = "concluido".equals(pm.status);
         new AlertDialog.Builder(this)
-                .setTitle("Importar pedido")
-                .setView(rolagem)
-                .setPositiveButton("Importar", (d, w) -> {
-                    String cod = codigo.getText().toString().trim();
-                    String it = item.getText().toString().trim();
-                    double tot = lerNumero(total);
-                    if (cod.isEmpty() || it.isEmpty() || tot <= 0) {
-                        aviso("Preencha código, item e valor total");
-                        return;
-                    }
-                    String origem = spOrigem.getSelectedItemPosition() == 0 ? Marketplace.ML
-                            : spOrigem.getSelectedItemPosition() == 1 ? Marketplace.SHOPEE
-                            : Marketplace.MANUAL;
-                    if (db.pedidoMarketExiste(origem, cod)) {
-                        aviso("Esse pedido já foi importado.");
-                        return;
-                    }
-                    Db.PedidoMarket pm = new Db.PedidoMarket();
-                    pm.origem = origem; pm.codigo = cod;
-                    pm.clienteNome = cliente.getText().toString().trim();
-                    pm.itemNome = it;
-                    pm.qtd = Math.max(1, (int) lerNumero(qtd));
-                    pm.total = tot; pm.taxa = lerNumero(taxa);
-                    pm.status = "novo"; pm.data = Db.hoje();
-                    db.addPedidoMarket(pm);
-                    aviso("Pedido importado! 📦");
+                .setTitle("Excluir pedido #" + pm.codigo + "?")
+                .setMessage(concluido
+                        ? "O pedido some da lista. A venda já registrada no seu "
+                          + "dinheiro continua lá. Isso não tem desfazer."
+                        : "O pedido será apagado. Isso não tem desfazer.")
+                .setPositiveButton("Excluir", (d, w) -> {
+                    db.excluirPedidoMarket(pm.id);
+                    aviso("Pedido excluído.");
                     mostrar("pedidos");
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
+    }
+
+    /**
+     * Cadastro de pedido (novo ou edição): origem, código, cliente com
+     * busca/cadastro na hora, vários itens do catálogo ou avulsos,
+     * taxa e total calculado na hora. Caminho feliz em poucos toques.
+     */
+    private void dialogoPedido(Db.PedidoMarket existente) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("De onde veio?", 13, true, ON_SURFACE_VARIANT));
+        Spinner spOrigem = new Spinner(this);
+        spOrigem.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Manual / WhatsApp", "Mercado Livre", "Shopee"}));
+        String[] origens = {Marketplace.MANUAL, Marketplace.ML, Marketplace.SHOPEE};
+        if (existente != null) {
+            for (int i = 0; i < origens.length; i++)
+                if (origens[i].equals(existente.origem)) spOrigem.setSelection(i);
+        }
+        form.addView(spOrigem);
+        EditText codigo = campo("Código do pedido (marketplace) — manual pode deixar vazio", false);
+        if (existente != null) codigo.setText(existente.codigo);
+        form.addView(codigo);
+        form.addView(texto("Cliente", 13, true, ON_SURFACE_VARIANT));
+        final long[] clientePedido = {existente == null ? 0 : existente.clienteId};
+        final String[] nomeClientePedido = {existente == null ? "" : existente.clienteNome};
+        SeletorCliente selPedido = montarSeletorCliente(clientePedido[0], id -> {
+            clientePedido[0] = id;
+            Db.Cliente cl = id > 0 ? db.clientePorId(id) : null;
+            nomeClientePedido[0] = cl == null ? "" : cl.nome;
+        });
+        if (existente != null && existente.clienteId <= 0
+                && existente.clienteNome != null && !existente.clienteNome.isEmpty()) {
+            selPedido.programatico = true;
+            selPedido.busca.setText(existente.clienteNome);
+            selPedido.programatico = false;
+        }
+        form.addView(selPedido.view);
+
+        form.addView(texto("Itens do pedido", 13, true, ON_SURFACE_VARIANT));
+        LinearLayout listaItens = new LinearLayout(this);
+        listaItens.setOrientation(LinearLayout.VERTICAL);
+        form.addView(listaItens);
+        final List<Db.ItemPedido> itens = existente == null
+                ? new ArrayList<>() : itensDoPedido(existente);
+        TextView totalTxt = texto("", 16, true, PRIMARY);
+        EditText taxa = campo("Taxa do marketplace (R$, opcional)", true);
+        mascaraMoeda(taxa);
+        if (existente != null) taxa.setText(moedaCampo(existente.taxa));
+        Runnable[] atualizar = new Runnable[1];
+        atualizar[0] = () -> {
+            listaItens.removeAllViews();
+            double total = 0;
+            for (int i = 0; i < itens.size(); i++) {
+                final int idx = i;
+                Db.ItemPedido it = itens.get(i);
+                total += it.preco * it.qtd;
+                LinearLayout linhaItem = linha();
+                linhaItem.setBackground(rounded(SURFACE, 12, OUTLINE_VARIANT, 1));
+                linhaItem.setPadding(dp(12), dp(8), dp(8), dp(8));
+                LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(-1, -2);
+                lpItem.setMargins(0, dp(3), 0, dp(3));
+                linhaItem.setLayoutParams(lpItem);
+                linhaItem.addView(textoUmaLinha(it.nome, 14, true, ON_SURFACE),
+                        new LinearLayout.LayoutParams(0, -2, 1));
+                linhaItem.addView(pill("−", SURFACE, PRIMARY, v -> {
+                    if (it.qtd > 1) it.qtd--; else itens.remove(idx);
+                    atualizar[0].run();
+                }));
+                TextView qtdTxt = texto(String.valueOf(it.qtd), 15, true, ON_SURFACE);
+                qtdTxt.setGravity(Gravity.CENTER);
+                qtdTxt.setPadding(dp(10), 0, dp(10), 0);
+                linhaItem.addView(qtdTxt);
+                linhaItem.addView(pill("+", SURFACE, PRIMARY, v -> {
+                    it.qtd++;
+                    atualizar[0].run();
+                }));
+                EditText precoItem = campo("0,00", true);
+                mascaraMoeda(precoItem);
+                precoItem.setText(moedaCampo(it.preco));
+                precoItem.setLayoutParams(new LinearLayout.LayoutParams(dp(96), -2));
+                precoItem.addTextChangedListener(simples(t -> {
+                    it.preco = parseNum(t);
+                    double tot = 0;
+                    for (Db.ItemPedido x : itens) tot += x.preco * x.qtd;
+                    totalTxt.setText("Total: " + brl(tot)
+                            + (lerNumero(taxa) > 0
+                                    ? "  •  sobra " + brl(tot - lerNumero(taxa)) : ""));
+                }));
+                linhaItem.addView(precoItem);
+                linhaItem.addView(pill("✕", SURFACE, ERROR, v -> {
+                    itens.remove(idx);
+                    atualizar[0].run();
+                }));
+                listaItens.addView(linhaItem);
+            }
+            if (itens.isEmpty())
+                listaItens.addView(texto("Nenhum item ainda. Adicione do catálogo "
+                        + "ou um item avulso 👇", 13, false, ON_SURFACE_VARIANT));
+            double tot = 0;
+            for (Db.ItemPedido x : itens) tot += x.preco * x.qtd;
+            totalTxt.setText("Total: " + brl(tot)
+                    + (lerNumero(taxa) > 0 ? "  •  sobra " + brl(tot - lerNumero(taxa)) : ""));
+        };
+        LinearLayout lbAdd = linha();
+        lbAdd.addView(pill("＋ Item do catálogo", SURFACE, PRIMARY, v -> {
+            List<Db.Produto> catalogo = db.produtosAtivos();
+            if (catalogo.isEmpty()) {
+                aviso("Catálogo vazio. Cadastre um item ou use item avulso.");
+                return;
+            }
+            String[] nomes = new String[catalogo.size()];
+            for (int i = 0; i < catalogo.size(); i++)
+                nomes[i] = catalogo.get(i).nome + " — " + brl(catalogo.get(i).preco);
+            new AlertDialog.Builder(this)
+                    .setTitle("Adicionar do catálogo")
+                    .setItems(nomes, (d, qual) -> {
+                        Db.Produto prod = catalogo.get(qual);
+                        for (Db.ItemPedido it : itens) {
+                            if (it.produtoId == prod.id) {
+                                it.qtd++;
+                                atualizar[0].run();
+                                return;
+                            }
+                        }
+                        Db.ItemPedido it = new Db.ItemPedido();
+                        it.produtoId = prod.id;
+                        it.nome = prod.nome;
+                        it.qtd = 1;
+                        it.preco = prod.preco;
+                        itens.add(it);
+                        atualizar[0].run();
+                    })
+                    .show();
+        }));
+        View espAdd = espaco(0);
+        espAdd.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
+        lbAdd.addView(espAdd);
+        lbAdd.addView(pill("＋ Item avulso", SURFACE, PRIMARY, v -> {
+            LinearLayout formAvulso = new LinearLayout(this);
+            formAvulso.setOrientation(LinearLayout.VERTICAL);
+            formAvulso.setPadding(dp(20), dp(8), dp(20), 0);
+            EditText nomeAvulso = campo("Nome do item *", false);
+            EditText precoAvulso = campo("Preço (R$) *", true);
+            mascaraMoeda(precoAvulso);
+            formAvulso.addView(nomeAvulso);
+            formAvulso.addView(precoAvulso);
+            TextView erroAvulso = erroForm();
+            formAvulso.addView(erroAvulso);
+            AlertDialog dlgAvulso = new AlertDialog.Builder(this)
+                    .setTitle("Item avulso")
+                    .setView(formAvulso)
+                    .setPositiveButton("Adicionar", null)
+                    .setNegativeButton("Cancelar", null)
+                    .create();
+            dlgAvulso.setOnShowListener(d -> dlgAvulso
+                    .getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(vv -> {
+                        String n = nomeAvulso.getText().toString().trim();
+                        double pr = lerNumero(precoAvulso);
+                        if (n.isEmpty() || pr <= 0) {
+                            mostrarErro(erroAvulso, "Informe nome e preço do item.");
+                            return;
+                        }
+                        Db.ItemPedido it = new Db.ItemPedido();
+                        it.nome = n;
+                        it.qtd = 1;
+                        it.preco = pr;
+                        Db.Produto noCatalogo = db.produtoPorNome(n);
+                        it.produtoId = noCatalogo == null ? 0 : noCatalogo.id;
+                        itens.add(it);
+                        atualizar[0].run();
+                        dlgAvulso.dismiss();
+                    }));
+            dlgAvulso.show();
+        }));
+        form.addView(lbAdd);
+        form.addView(texto("Taxa (se houver)", 13, true, ON_SURFACE_VARIANT));
+        form.addView(taxa);
+        taxa.addTextChangedListener(simples(t -> atualizar[0].run()));
+        form.addView(totalTxt);
+        String[] statusOpcoes = {"novo", "separando", "enviado"};
+        Spinner spStatus = null;
+        if (existente == null || (!"concluido".equals(existente.status)
+                && !"cancelado".equals(existente.status))) {
+            form.addView(texto("Situação", 13, true, ON_SURFACE_VARIANT));
+            spStatus = new Spinner(this);
+            spStatus.setAdapter(new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    new String[]{"Novo", "Separando", "Enviado"}));
+            if (existente != null)
+                for (int i = 0; i < statusOpcoes.length; i++)
+                    if (statusOpcoes[i].equals(existente.status)) spStatus.setSelection(i);
+            form.addView(spStatus);
+        } else {
+            form.addView(texto("Pedido " + Marketplace.nomeStatus(existente.status)
+                    + ": editar aqui não muda a venda já registrada.",
+                    13, false, SECONDARY));
+        }
+        final Spinner spStatusFinal = spStatus;
+        TextView erro = erroForm();
+        form.addView(erro);
+        atualizar[0].run();
+        ScrollView rolagem = new ScrollView(this);
+        rolagem.addView(form);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(existente == null ? "Novo pedido" : "Editar pedido")
+                .setView(rolagem)
+                .setPositiveButton(existente == null ? "Salvar pedido" : "Salvar alterações", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String origem = origens[spOrigem.getSelectedItemPosition()];
+                    String cod = codigo.getText().toString().trim();
+                    if (itens.isEmpty()) {
+                        mostrarErro(erro, "Adicione pelo menos um item ao pedido.");
+                        return;
+                    }
+                    double total = 0;
+                    int qtdTotal = 0;
+                    for (Db.ItemPedido it : itens) {
+                        if (it.preco <= 0) {
+                            mostrarErro(erro, "O item \"" + it.nome
+                                    + "\" está sem preço. Informe o preço dele.");
+                            return;
+                        }
+                        total += it.preco * it.qtd;
+                        qtdTotal += it.qtd;
+                    }
+                    if (cod.isEmpty()) {
+                        if (!Marketplace.MANUAL.equals(origem)) {
+                            mostrarErro(erro, "Informe o código do pedido do marketplace.");
+                            codigo.requestFocus();
+                            return;
+                        }
+                        cod = "MAN-" + System.currentTimeMillis() % 1000000;
+                    }
+                    long idExceto = existente == null ? -1 : existente.id;
+                    if (db.pedidoMarketExisteOutro(origem, cod, idExceto)) {
+                        mostrarErro(erro, "Já existe um pedido com esse código. "
+                                + "Confira se não é repetido.");
+                        return;
+                    }
+                    String nomeCliente = clientePedido[0] > 0
+                            ? nomeClientePedido[0]
+                            : selPedido.busca.getText().toString().trim();
+                    try {
+                        Db.PedidoMarket pm = existente == null
+                                ? new Db.PedidoMarket() : existente;
+                        pm.origem = origem;
+                        pm.codigo = cod;
+                        pm.clienteId = clientePedido[0];
+                        pm.clienteNome = nomeCliente;
+                        pm.itemNome = resumoItens(itens);
+                        pm.itensJson = itensParaJson(itens);
+                        pm.qtd = qtdTotal;
+                        pm.total = total;
+                        pm.taxa = lerNumero(taxa);
+                        if (spStatusFinal != null)
+                            pm.status = statusOpcoes[spStatusFinal.getSelectedItemPosition()];
+                        if (existente == null) {
+                            pm.data = Db.hoje();
+                            long id = db.addPedidoMarket(pm);
+                            if (id <= 0) throw new IllegalStateException("insert");
+                            aviso("Pedido salvo! 📦");
+                            dlg.dismiss();
+                            mostrar("pedidos");
+                        } else {
+                            db.atualizarPedidoMarketCompleto(pm);
+                            aviso("Pedido atualizado! ✓");
+                            dlg.dismiss();
+                            mostrar("pedido_detalhe");
+                        }
+                    } catch (Exception e) {
+                        mostrarErro(erro, "Não consegui salvar o pedido. Tente de novo.");
+                    }
+                }));
+        dlg.show();
     }
 
     private void dialogoColarPedidos() {
@@ -2545,6 +3193,15 @@ public class MainActivity extends Activity {
         backup.addView(texto("Importar substitui os dados atuais pelos do arquivo. "
                 + "Antes de confirmar, você vê o resumo e pode exportar o backup atual.",
                 12, false, ON_SECONDARY_CONTAINER));
+        backup.addView(espaco(12));
+        backup.addView(texto("Recomeçar do zero", 15, true, ERROR));
+        backup.addView(texto("Apaga tudo deste aparelho: itens, clientes, lançamentos, "
+                + "pedidos e ajustes. Só faça se tiver backup guardado ou se quiser "
+                + "começar limpo mesmo.", 13, false, ON_SECONDARY_CONTAINER));
+        TextView btnReset = botaoLargo("Apagar todos os dados e recomeçar",
+                SURFACE, ERROR, v -> dialogoReset1());
+        btnReset.setBackground(rounded(SURFACE, 999, ERROR, 1));
+        backup.addView(btnReset);
         content.addView(backup);
 
         content.addView(espaco(8));
@@ -2752,6 +3409,10 @@ public class MainActivity extends Activity {
         if (resultado != RESULT_OK || dados == null || dados.getData() == null) {
             if (req == REQ_EXPORTAR && importacaoPendente != null)
                 confirmarImportacao(); // desistiu de exportar; volta à confirmação
+            if (req == REQ_EXPORTAR && resetAposExportar) {
+                resetAposExportar = false;
+                dialogoReset2(); // desistiu de exportar; volta ao reset
+            }
             return;
         }
         Uri uri = dados.getData();
@@ -2786,6 +3447,10 @@ public class MainActivity extends Activity {
                 aviso("Não consegui salvar nessa pasta. Tente outra ou use Compartilhar.");
             }
             if (importacaoPendente != null) confirmarImportacao();
+            if (resetAposExportar) {
+                resetAposExportar = false;
+                dialogoReset2(); // backup guardado; segue o reset
+            }
         } else if (req == REQ_IMPORTAR) {
             try {
                 String texto = lerTexto(uri);
@@ -2828,6 +3493,127 @@ public class MainActivity extends Activity {
             return new String(buffer.toByteArray(), StandardCharsets.UTF_8);
         }
     }
+    // ---------- reset de fábrica (Configurações → Backup) ----------
+    private void dialogoReset1() {
+        int[] n = db.contagens();
+        new AlertDialog.Builder(this)
+                .setTitle("⚠ Apagar todos os dados?")
+                .setMessage("Isso apaga deste aparelho, sem desfazer:\n\n"
+                        + "• " + n[0] + " itens do catálogo\n"
+                        + "• " + n[1] + " clientes\n"
+                        + "• " + n[2] + " lançamentos (dinheiro, contas, histórico)\n"
+                        + "• " + n[3] + " pedidos\n"
+                        + "• notas fiscais anexadas e ajustes (meta, promoção, avisos)\n\n"
+                        + "Se quiser guardar, exporte o backup antes — você volta "
+                        + "pra esta confirmação depois de salvar.")
+                .setPositiveButton("Continuar", (d, w) -> dialogoReset2())
+                .setNeutralButton("Exportar backup antes", (d, w) -> {
+                    resetAposExportar = true;
+                    exportarBackup();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+    private void dialogoReset2() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("Como você quer recomeçar?", 14, true, ON_SURFACE));
+        final boolean[] comExemplos = {false};
+        LinearLayout opcoes = linha();
+        TextView opVazio = chip("Começar vazio", true, null);
+        TextView opExemplos = chip("Com dados de exemplo", false, null);
+        Runnable pintarOpcoes = () -> {
+            opVazio.setBackground(rounded(comExemplos[0] ? SURFACE : MENTA_CLARA, 999,
+                    comExemplos[0] ? OUTLINE_VARIANT : PRIMARY_CONTAINER, 1));
+            opVazio.setTextColor(comExemplos[0] ? ON_SURFACE_VARIANT : PRIMARY);
+            opExemplos.setBackground(rounded(comExemplos[0] ? MENTA_CLARA : SURFACE, 999,
+                    comExemplos[0] ? PRIMARY_CONTAINER : OUTLINE_VARIANT, 1));
+            opExemplos.setTextColor(comExemplos[0] ? PRIMARY : ON_SURFACE_VARIANT);
+        };
+        opVazio.setOnClickListener(v -> { comExemplos[0] = false; pintarOpcoes.run(); });
+        opExemplos.setOnClickListener(v -> { comExemplos[0] = true; pintarOpcoes.run(); });
+        opcoes.addView(opVazio);
+        opcoes.addView(opExemplos);
+        form.addView(rolavel(opcoes));
+        form.addView(espaco(8));
+        form.addView(texto("Para confirmar, digite APAGAR:", 14, true, ERROR));
+        EditText confirmacao = campo("APAGAR", false);
+        confirmacao.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        form.addView(confirmacao);
+        TextView erro = erroForm();
+        form.addView(erro);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("⚠ Última confirmação")
+                .setView(form)
+                .setPositiveButton("Apagar tudo", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button btn = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+            btn.setTextColor(ERROR);
+            btn.setEnabled(false);
+            confirmacao.addTextChangedListener(simples(t ->
+                    btn.setEnabled("APAGAR".equals(t.trim()))));
+            btn.setOnClickListener(v -> {
+                if (!"APAGAR".equals(confirmacao.getText().toString().trim())) {
+                    mostrarErro(erro, "Digite APAGAR para confirmar.");
+                    return;
+                }
+                try {
+                    executarReset(comExemplos[0]);
+                    dlg.dismiss();
+                } catch (Exception e) {
+                    mostrarErro(erro, "Não consegui apagar agora. Tente de novo.");
+                }
+            });
+        });
+        dlg.show();
+    }
+    private void executarReset(boolean comExemplos) {
+        db.apagarTudo();
+        // anexos internos e backups temporários fora também
+        apagarPasta(pastaAnexos());
+        apagarPasta(new File(getCacheDir(), "backups"));
+        prefs().edit().clear()
+                .putBoolean("exemplos_apagados", !comExemplos)
+                .apply();
+        if (comExemplos) db.semearExemplos();
+        // estado de tela limpo, como recém-instalado
+        pilha.clear();
+        periodo = 2;
+        filtroRetorno = "todos";
+        filtroCatalogo = "todos";
+        buscaCatalogo = "";
+        filtroClientes = "todos";
+        buscaClientes = "";
+        tipoLanc = "produto";
+        lancNome = ""; lancCusto = ""; lancPreco = "";
+        qtdLanc = 1;
+        lancClienteSel = 0;
+        lancAplicarPremio = false;
+        clienteFichaId = 0;
+        contaDetalheId = 0;
+        pedidoDetalheId = 0;
+        importacaoPendente = null;
+        resetAposExportar = false;
+        aviso(comExemplos
+                ? "Tudo apagado. Recomeçando com dados de exemplo. 🌱"
+                : "Tudo apagado. Recomeçando do zero. 🌱");
+        mostrar("relatorios");
+    }
+    private void apagarPasta(File pasta) {
+        try {
+            File[] arquivos = pasta.listFiles();
+            if (arquivos != null)
+                for (File f : arquivos) {
+                    if (f.isDirectory()) apagarPasta(f);
+                    f.delete();
+                }
+        } catch (Exception ignored) { }
+    }
+
     private void confirmarImportacao() {
         if (importacaoPendente == null) return;
         Backup.Dados d = importacaoPendente;

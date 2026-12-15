@@ -30,7 +30,19 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Preço justo:** essencial gratuito, sem limite de pedidos punindo
   quem cresce.
 
-## Funcionalidades (v0.4)
+## Funcionalidades (v0.5)
+
+- **Cadastro de cliente que funciona:** rápido (nome + WhatsApp com
+  máscara, resto opcional), erro na tela sem perder o digitado e busca
+  pelo nome ao vender/lançar/pedir, com cadastro na hora
+- **Catálogo editável:** editar, arquivar (histórico preservado) e
+  excluir item, com estoque ajustável
+- **Pedido com vários itens:** do catálogo ou avulsos, total calculado,
+  cliente vinculado, editar/excluir; concluir baixa o estoque de todos
+- **Reset de fábrica** em Configurações → Backup, com confirmação forte
+  e opção de exportar o backup antes
+
+### v0.4
 
 - **Clientes completos:** cadastro visível (e na hora da venda), ficha com
   histórico, total comprado e em aberto
@@ -43,7 +55,7 @@ MEI sem perceber. O Erpocket nasceu para responder, na tela inicial, a
 - **Pedidos de marketplace:** estrutura pronta e importação manual
   (formulário ou JSON/CSV) com tratativa completa; conexão automática
   com Mercado Livre/Shopee via OAuth na próxima fase (nunca senha no app)
-- Botão voltar navega dentro do app; backup formato 2 com anexos de nota
+- Botão voltar navega dentro do app; backup com anexos de nota (formato 3 na v0.5)
 
 ### v0.3
 

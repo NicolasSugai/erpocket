@@ -14,11 +14,13 @@ import java.util.Locale;
 /**
  * Backup do Erpocket: um único arquivo JSON aberto e versionado.
  *
+ * Formato 3 (v0.5): tudo do formato 2 + item arquivado, itens do pedido
+ * (vários itens por pedido) e grupo de compra da fidelidade.
  * Formato 2 (v0.4): tudo do formato 1 + fornecedores, etapas do fluxo de
  * pagamento, resgates de fidelidade, pedidos de marketplace, endereço/
  * observações do cliente e anexos de nota fiscal em base64 (até 2 MB
  * por arquivo; acima disso vai só o nome, e o resumo avisa).
- * A leitura aceita os formatos 1 e 2.
+ * A leitura aceita os formatos 1, 2 e 3.
  *
  * Formato 1 (v0.3):
  * {
@@ -33,8 +35,8 @@ import java.util.Locale;
  */
 public class Backup {
 
-    public static final int FORMATO = 2;
-    public static final String VERSAO_APP = "0.4";
+    public static final int FORMATO = 3;
+    public static final String VERSAO_APP = "0.5";
 
     public static class Dados {
         public String exportadoEm = "";
@@ -89,7 +91,7 @@ public class Backup {
         raiz.put("app", "erpocket");
         raiz.put("formato", FORMATO);
         raiz.put("versao_app", VERSAO_APP);
-        raiz.put("schema", 3);
+        raiz.put("schema", 4);
         raiz.put("exportado_em",
                 new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
 
@@ -115,6 +117,7 @@ public class Backup {
             o.put("id", p.id); o.put("nome", nulo(p.nome));
             o.put("custo", p.custo); o.put("preco", p.preco);
             o.put("estoque", p.estoque); o.put("tipo", nulo(p.tipo));
+            o.put("arquivado", p.arquivado);
             o.put("exemplo", p.exemplo);
             produtos.put(o);
         }
@@ -161,6 +164,7 @@ public class Backup {
             o.put("id", p.id); o.put("produto_id", p.produtoId);
             o.put("cliente_id", p.clienteId); o.put("qtd", p.qtd);
             o.put("total", p.total); o.put("data", nulo(p.data));
+            o.put("grupo", nulo(p.grupo));
             o.put("exemplo", p.exemplo);
             pedidos.put(o);
         }
@@ -204,6 +208,7 @@ public class Backup {
             o.put("qtd", pm.qtd); o.put("total", pm.total); o.put("taxa", pm.taxa);
             o.put("status", nulo(pm.status)); o.put("data", nulo(pm.data));
             o.put("lancamento_id", pm.lancamentoId); o.put("exemplo", pm.exemplo);
+            o.put("itens", nulo(pm.itensJson));
             pedidosMarket.put(o);
         }
         raiz.put("pedidos_market", pedidosMarket);
@@ -262,6 +267,7 @@ public class Backup {
                 p.estoque = o.optInt("estoque", 0);
                 String tipo = o.optString("tipo", "produto");
                 p.tipo = "servico".equals(tipo) ? "servico" : "produto";
+                p.arquivado = o.optBoolean("arquivado", false);
                 p.exemplo = o.optBoolean("exemplo", false);
                 d.produtos.add(p);
             }
@@ -315,6 +321,7 @@ public class Backup {
                 p.qtd = o.optInt("qtd", 1);
                 p.total = numero(o, "total");
                 p.data = dataValida(o.optString("data", ""));
+                p.grupo = o.optString("grupo", "");
                 p.exemplo = o.optBoolean("exemplo", false);
                 d.pedidos.add(p);
             }
@@ -366,6 +373,7 @@ public class Backup {
                 pm.status = o.optString("status", "novo");
                 pm.data = dataValida(o.optString("data", Db.hoje()));
                 pm.lancamentoId = o.optLong("lancamento_id", 0);
+                pm.itensJson = o.optString("itens", "");
                 pm.exemplo = o.optBoolean("exemplo", false);
                 d.pedidosMarket.add(pm);
             }
