@@ -170,9 +170,12 @@ bem feito, por um preço que cabe em quem fatura R$ 2–5 mil/mês.
   aparelho (últimas 7) e, com sync ligado, na nuvem; restaurar dos
   dois lugares fica em **Configurações → Nuvem e backup**. E continua
   o arquivo exportável `erpocket-backup-AAAA-MM-DD.json` pra guardar
-  onde quiser. O arquivo é JSON **sem senha** e inclui sua chave
-  Pix — **guarde em lugar seguro**, porque quem tiver o arquivo
-  consegue ler os dados.
+  onde quiser. O arquivo é **protegido por senha** (AES-256-GCM,
+  chave derivada com PBKDF2) e inclui sua chave Pix — se for parar
+  na mão de outra pessoa, ela não abre. **Guarde a senha**: esqueceu,
+  o backup não abre, sem recuperação. A cópia automática do aparelho
+  é cifrada com a chave do aparelho; a da nuvem, com a senha de
+  backup definida uma vez em Configurações.
 - **Código aberto:** você pode auditar tudo neste repositório (MIT).
   Seus dados são seus, com exportação completa a qualquer momento —
   inclusive ao fim dos 3 meses de acesso antecipado, quando eles
@@ -221,8 +224,8 @@ data — hoje não faz parte do Pro.
 **E se eu trocar de celular?**
 Com a conta logada, exporte o backup em Configurações → Backup no
 aparelho antigo e importe no novo (importar exige plano ativo). Leva
-catálogo, clientes, lançamentos e ajustes. O arquivo é JSON sem senha
-e inclui sua chave Pix — guarde em lugar seguro.
+catálogo, clientes, lançamentos e ajustes. O arquivo é protegido por
+senha e inclui sua chave Pix — guarde a senha, sem ela ele não abre.
 
 **Serve pra quem é MEI? E pra quem ainda não é?**
 Serve pros dois. O radar acompanha o limite anual do MEI e avisa antes

@@ -56,9 +56,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   editar depois de excluir ressuscita, excluir depois de editar apaga.
  * - Somente leitura (plano vencido): baixa e consulta, não sobe escrita
  *   (o RLS do servidor também barra). Backup continua liberado.
- * - Backup sempre: cópia local automática rotativa no aparelho
- *   (últimas 7) + cópia na nuvem (bucket privado) quando o sync está
- *   ligado. Restaurar dos dois lugares, com confirmação.
+ * - Backup sempre, sempre cifrado (v0.11): cópia local automática
+ *   rotativa (últimas 7) cifrada com a chave do aparelho
+ *   (AndroidKeyStore — restaura aqui sem senha, inútil fora daqui) +
+ *   cópia na nuvem (bucket privado) cifrada com a senha de backup
+ *   que o dono define uma vez em Configurações (guardada neste
+ *   aparelho cifrada pela chave do aparelho; em aparelho novo, ele
+ *   digita a senha pra restaurar). Sem senha definida, o backup na
+ *   nuvem não sobe e o estado avisa — nunca sobe aberto.
  * - Anexos/comprovantes: o nome sincroniza com o lançamento/pagamento
  *   e o arquivo sobe/desce do bucket privado "anexos".
  * - Pagamentos Pix/boleto e chave Pix do fornecedor dependem de uma
@@ -320,6 +325,8 @@ public class Sync {
         if (podeEscrever) {
             try {
                 backupNuvemSePreciso();
+            } catch (IllegalStateException ex) {
+                avisos.add(ex.getMessage());
             } catch (Exception ex) {
                 avisos.add("backup na nuvem não subiu desta vez");
             }
@@ -961,11 +968,14 @@ public class Sync {
 
     public File backupLocalAgora() throws Exception {
         String json = Backup.exportar(db, prefs, pastaAnexos());
+        // cifrada com a chave do aparelho: fora daqui, o arquivo não abre
+        String envelope = CriptoBackup.cifrarComChaveDoAparelho(
+                json, Conta.chaveDoAparelho("erpocket_backup_local"));
         String nome = "erpocket-backup-"
                 + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date())
                 + ".json";
         File arq = new File(pastaBackupsLocais(), nome);
-        Files.write(arq.toPath(), json.getBytes(StandardCharsets.UTF_8));
+        Files.write(arq.toPath(), envelope.getBytes(StandardCharsets.UTF_8));
         File[] todos = pastaBackupsLocais().listFiles(
                 (d, n) -> n.startsWith("erpocket-backup-") && n.endsWith(".json"));
         if (todos != null && todos.length > 7) {
@@ -987,20 +997,60 @@ public class Sync {
         return out;
     }
 
+    /** Abre uma cópia automática deste aparelho (antiga, sem cifra, também). */
+    public String decifrarBackupLocal(String texto) throws Exception {
+        if (CriptoBackup.ehDoAparelho(texto))
+            return CriptoBackup.decifrarComChaveDoAparelho(
+                    texto, Conta.chaveDoAparelho("erpocket_backup_local"));
+        return texto; // cópia antiga, anterior à v0.11
+    }
+
+    // ---------- senha do backup na nuvem (definida uma vez) ----------
+
+    public boolean temSenhaBackupNuvem() {
+        return !prefs.getString("backup_nuvem_senha", "").isEmpty();
+    }
+
+    /** Guarda a senha cifrada pela chave do aparelho (nunca em claro). */
+    public void definirSenhaBackupNuvem(String senha) throws Exception {
+        String envelope = CriptoBackup.cifrarComChaveDoAparelho(
+                senha, Conta.chaveDoAparelho("erpocket_backup_nuvem"));
+        prefs.edit().putString("backup_nuvem_senha", envelope).apply();
+    }
+
+    /** Senha guardada neste aparelho, ou "" se não definida/ilegível. */
+    public String senhaBackupNuvem() {
+        try {
+            String envelope = prefs.getString("backup_nuvem_senha", "");
+            if (envelope.isEmpty()) return "";
+            return CriptoBackup.decifrarComChaveDoAparelho(
+                    envelope, Conta.chaveDoAparelho("erpocket_backup_nuvem"));
+        } catch (Exception e) { return ""; }
+    }
+
     private void backupNuvemSePreciso() throws Exception {
         long ultimo = prefs.getLong("backup_nuvem_ms", 0);
         if (System.currentTimeMillis() - ultimo < 24L * 60 * 60 * 1000) return;
         backupNuvemAgora();
     }
 
-    /** Sobe o backup JSON pro bucket privado (1 arquivo por dia). */
+    /**
+     * Sobe o backup pro bucket privado (1 arquivo por dia), cifrado
+     * com a senha de backup. Sem senha definida não sobe nada:
+     * backup aberto na nuvem, nunca.
+     */
     public void backupNuvemAgora() throws Exception {
+        String senha = senhaBackupNuvem();
+        if (senha.isEmpty())
+            throw new IllegalStateException("backup na nuvem pausado: defina a "
+                    + "senha do backup em Configurações → Nuvem e backup");
         if (token.isEmpty()) { token = conta.tokenValido(); uid = conta.uid(); }
         String json = Backup.exportar(db, prefs, pastaAnexos());
-        String nome = "erpocket-backup-" + Db.hoje() + ".json";
+        String envelope = CriptoBackup.cifrarComSenha(json, senha);
+        String nome = "erpocket-backup-" + Db.hoje() + "-protegido.json";
         Resp r = httpBytes("POST",
                 "/storage/v1/object/backups/" + uid + "/" + nome,
-                json.getBytes(StandardCharsets.UTF_8), "application/json");
+                envelope.getBytes(StandardCharsets.UTF_8), "application/json");
         exigirOk(r, "backup na nuvem");
         prefs.edit().putLong("backup_nuvem_ms", System.currentTimeMillis()).apply();
     }

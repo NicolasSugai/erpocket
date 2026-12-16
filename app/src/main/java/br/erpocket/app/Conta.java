@@ -215,19 +215,24 @@ public class Conta {
     }
 
     private SecretKey chaveKeyStore() throws Exception {
+        return chaveDoAparelho("erpocket_conta");
+    }
+
+    /** Chave AES-GCM do AndroidKeyStore: nasce e morre neste aparelho. */
+    static SecretKey chaveDoAparelho(String alias) throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
-        if (!ks.containsAlias("erpocket_conta")) {
+        if (!ks.containsAlias(alias)) {
             KeyGenerator kg = KeyGenerator.getInstance(
                     KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            kg.init(new KeyGenParameterSpec.Builder("erpocket_conta",
+            kg.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .build());
             return kg.generateKey();
         }
-        return (SecretKey) ks.getKey("erpocket_conta", null);
+        return (SecretKey) ks.getKey(alias, null);
     }
 
     private String cifrar(String texto) {

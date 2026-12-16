@@ -312,7 +312,8 @@ function telaConfig(){
   '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Usar como aplicativo</h3>'+
     '<p class="tiny">iPhone: <strong>Compartilhar → Adicionar à Tela de Início</strong>. '+
     'Android/PC: menu do navegador → <strong>Instalar app</strong>. Funciona em tela cheia, com ícone próprio.</p>'+
-    '<p><button id="btn-exportar" class="btn-ghost">Exportar meus dados (JSON)</button></p></div>';
+    '<p><button id="btn-exportar" class="btn-ghost">Exportar meus dados (protegido por senha)</button></p>'+
+    '<p class="tiny">O arquivo sai cifrado com a senha que você criar: se for parar na mão de outra pessoa, ela não abre. Guarde a senha — esqueceu, não tem como recuperar.</p></div>';
 }
 
 /* ---------- ações / formulários ---------- */
@@ -488,10 +489,56 @@ function ligarAcoes(){
       nome:$("pix-nome").value.trim(),cidade:$("pix-cidade").value.trim()}));
     aviso("app-aviso","Pix salvo neste aparelho.","ok"); };
   var exp=$("btn-exportar");
-  if(exp) exp.onclick=function(){
-    var blob=new Blob([JSON.stringify(dados,null,2)],{type:"application/json"});
-    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-    a.download="erpocket-dados.json"; a.click(); URL.revokeObjectURL(a.href); };
+  if(exp) exp.onclick=function(){ dialogoExportarProtegido(); };
+}
+
+/* ---------- exportar protegido por senha (mesmo formato do Android) ---------- */
+function b64(bytes){ var s=""; bytes.forEach(function(b){ s+=String.fromCharCode(b); }); return btoa(s); }
+function dialogoExportarProtegido(){
+  if(!window.crypto || !crypto.subtle){
+    aviso("app-aviso","Este navegador não suporta a proteção por senha aqui. Exporte pelo app Android.","erro");
+    return;
+  }
+  abrirDialogo("<h2>Proteger exportação com senha</h2>"+
+  '<form id="f-exportar"><p class="tiny">Se o arquivo for parar na mão de outra pessoa, ela não consegue abrir. Guarde a senha: esqueceu, o arquivo não abre — não tem como recuperar.</p>'+
+  '<label>Senha (mínimo 6 caracteres)</label><input name="senha" type="password" required autocomplete="new-password">'+
+  '<label>Repita a senha</label><input name="confirma" type="password" required autocomplete="new-password">'+
+  '<p class="tiny" id="exp-erro" style="color:#b3261e"></p>'+
+  '<div class="acoes-form"><button type="button" class="btn-ghost" onclick="fecharDialogo()">Cancelar</button>'+
+  '<button class="btn-primary" type="submit">Proteger e baixar</button></div></form>');
+  $("f-exportar").onsubmit=function(ev){
+    ev.preventDefault();
+    var f=ev.target, senha=f.senha.value;
+    if(senha.length<6){ $("exp-erro").textContent="Senha muito curta: use pelo menos 6 caracteres."; return; }
+    if(senha!==f.confirma.value){ $("exp-erro").textContent="As senhas não são iguais. Confira e tente de novo."; return; }
+    var btn=f.querySelector('[type="submit"]'); btn.disabled=true; btn.textContent="Protegendo…";
+    cifrarComSenha(JSON.stringify(dados,null,2),senha).then(function(envelope){
+      var blob=new Blob([envelope],{type:"application/json"});
+      var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+      a.download="erpocket-dados-protegido.json"; a.click(); URL.revokeObjectURL(a.href);
+      fecharDialogo();
+      aviso("app-aviso","Dados exportados e protegidos por senha. Guarde o arquivo e a senha.","ok");
+    }).catch(function(e){ $("exp-erro").textContent="Não consegui proteger agora. Tente de novo.";
+      btn.disabled=false; btn.textContent="Proteger e baixar"; });
+  };
+}
+function cifrarComSenha(texto,senha){
+  var enc=new TextEncoder(), sal=crypto.getRandomValues(new Uint8Array(16)),
+      iv=crypto.getRandomValues(new Uint8Array(12)), iteracoes=600000;
+  return crypto.subtle.importKey("raw",enc.encode(senha),"PBKDF2",false,["deriveKey"])
+  .then(function(material){
+    return crypto.subtle.deriveKey(
+      {name:"PBKDF2",hash:"SHA-256",salt:sal,iterations:iteracoes},
+      material,{name:"AES-GCM",length:256},false,["encrypt"]);
+  }).then(function(chave){
+    return crypto.subtle.encrypt(
+      {name:"AES-GCM",iv:iv,additionalData:enc.encode("erpocket-backup-cifrado-v1")},
+      chave,enc.encode(texto));
+  }).then(function(cifrado){
+    return JSON.stringify({app:"erpocket",backup_cifrado:1,algoritmo:"AES-256-GCM",
+      kdf:"PBKDF2-HMAC-SHA256",iteracoes:iteracoes,sal:b64(sal),iv:b64(iv),
+      dados:b64(new Uint8Array(cifrado))},null,2)+"\n";
+  });
 }
 
 /* ---------- entrada ---------- */

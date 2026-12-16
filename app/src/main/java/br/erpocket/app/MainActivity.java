@@ -128,6 +128,8 @@ public class MainActivity extends Activity {
     private long lancClienteSel = 0;    // cliente escolhido no lançamento rápido
     private boolean lancAplicarPremio = false;
     private boolean resetAposExportar = false; // voltou do exportar p/ o reset
+    private String exportacaoPendente; // backup já cifrado, aguardando salvar
+    private boolean importacaoSemSenha = false; // backup antigo, sem senha
 
     private static final int REQ_EXPORTAR = 1001;
     private static final int REQ_IMPORTAR = 1002;
@@ -5554,7 +5556,9 @@ public class MainActivity extends Activity {
                     sync.backupNuvemAgora();
                     runOnUiThread(() -> aviso("Backup na nuvem guardado ✓"));
                 } catch (Exception e) {
-                    runOnUiThread(() -> aviso("Não consegui enviar o backup "
+                    runOnUiThread(() -> aviso(e instanceof IllegalStateException
+                            ? e.getMessage()
+                            : "Não consegui enviar o backup "
                             + "agora. Confira a internet e tente de novo."));
                 }
             }).start();
@@ -5570,10 +5574,15 @@ public class MainActivity extends Activity {
         lb2.addView(pill("Backups deste aparelho", SURFACE, PRIMARY,
                 v -> restaurarLocal()));
         card.addView(lb2);
+        card.addView(linhaAjuste("Senha do backup na nuvem",
+                sync.temSenhaBackupNuvem() ? "definida ✓" : "definir",
+                v -> dialogoSenhaBackupNuvem()));
         card.addView(texto("Cópia automática neste aparelho: guardamos as "
-                + "últimas 7, uma por dia. O backup (local e nuvem) é um "
-                + "arquivo JSON sem senha e inclui sua chave Pix — trate "
-                + "como documento importante.",
+                + "últimas 7, uma por dia, cifradas com a chave do aparelho "
+                + "(fora daqui, o arquivo não abre). O backup na nuvem vai "
+                + "cifrado com a sua senha de backup — defina uma vez e a "
+                + "rotina segue sozinha. Sem senha definida, o backup na "
+                + "nuvem fica pausado (nunca sobe aberto).",
                 12, false, ON_SURFACE_VARIANT));
         content.addView(card);
         content.addView(espaco(8));
@@ -5613,12 +5622,9 @@ public class MainActivity extends Activity {
                                 aviso("Baixando " + nome + "…");
                                 new Thread(() -> {
                                     try {
-                                        String json = sync.baixarBackupNuvem(nome);
-                                        Backup.Dados dados = Backup.ler(json);
-                                        runOnUiThread(() -> {
-                                            importacaoPendente = dados;
-                                            confirmarImportacao();
-                                        });
+                                        String texto = sync.baixarBackupNuvem(nome);
+                                        runOnUiThread(() ->
+                                                processarTextoBackup(texto));
                                     } catch (Exception e) {
                                         runOnUiThread(() -> aviso(
                                                 "Não consegui baixar esse backup. "
@@ -5649,11 +5655,10 @@ public class MainActivity extends Activity {
                 .setTitle("Restaurar cópia deste aparelho")
                 .setItems(nomes, (d, qual) -> {
                     try {
-                        String json = new String(java.nio.file.Files.readAllBytes(
+                        String texto = new String(java.nio.file.Files.readAllBytes(
                                 arquivos.get(qual).toPath()),
                                 java.nio.charset.StandardCharsets.UTF_8);
-                        importacaoPendente = Backup.ler(json);
-                        confirmarImportacao();
+                        processarTextoBackup(texto);
                     } catch (Exception e) {
                         aviso("Não consegui ler essa cópia. Nada foi alterado.");
                     }
@@ -5725,10 +5730,10 @@ public class MainActivity extends Activity {
         backup.addView(texto("✦  Trocar de celular sem perder nada", 15, true, ON_SECONDARY_CONTAINER));
         backup.addView(texto("Exporte o backup, guarde onde quiser (Drive, WhatsApp, "
                 + "e-mail, pasta do aparelho) e importe no celular novo. "
-                + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes. "
-                + "Atenção: é JSON sem senha e sua chave Pix vai dentro do backup "
-                + "— guarde o arquivo em lugar seguro, porque quem tiver o "
-                + "arquivo consegue ler os dados.",
+                + "É um arquivo só, com catálogo, clientes, lançamentos e ajustes "
+                + "— protegido por senha: se mandar sem querer pra alguém, "
+                + "ninguém abre sem a senha. Guarde a senha com carinho: "
+                + "esqueceu, o backup não abre (não tem como recuperar).",
                 14, false, ON_SECONDARY_CONTAINER));
         backup.addView(espaco(10));
         backup.addView(botaoLargo("Exportar backup", PRIMARY, Color.WHITE,
@@ -5972,9 +5977,9 @@ public class MainActivity extends Activity {
         EditText cidade = campo("Ex.: São Paulo", false);
         cidade.setText(prefs().getString("pix_cidade", ""));
         form.addView(cidade);
-        form.addView(texto("A chave Pix vai dentro do arquivo de backup, "
-                + "pra você não perder ao trocar de celular. Guarde o backup "
-                + "com o mesmo cuidado.", 12, false, SECONDARY));
+        form.addView(texto("A chave Pix vai dentro do backup, pra você não "
+                + "perder ao trocar de celular — e o backup sai protegido "
+                + "por senha.", 12, false, SECONDARY));
         TextView erro = erroForm();
         form.addView(erro);
         ScrollView rolagem = new ScrollView(this);
@@ -6853,41 +6858,282 @@ public class MainActivity extends Activity {
             return null;
         }
     }
-    /** Exportar: usuário escolhe a pasta (Storage Access Framework). */
+    /** Exportar: pede a senha, cifra e o usuário escolhe a pasta. */
     private void exportarBackup() {
+        dialogoSenhaExportar(false);
+    }
+    /** Compartilhar: pede a senha, cifra e compartilha o arquivo protegido. */
+    private void compartilharBackup() {
+        dialogoSenhaExportar(true);
+    }
+
+    private EditText campoSenhaBackup(String dica) {
+        EditText e = campo(dica, false);
+        e.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return e;
+    }
+
+    /**
+     * Senha do backup exportado/compartilhado (com confirmação).
+     * Sem senha não sai arquivo: é a proteção contra mandar sem querer.
+     */
+    private void dialogoSenhaExportar(boolean compartilhar) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("O backup vai protegido por senha. Se o arquivo "
+                + "for parar na mão de outra pessoa, ela não consegue abrir. "
+                + "Guarde a senha: esqueceu, o backup não abre — não tem "
+                + "como recuperar.", 14, false, ON_SURFACE_VARIANT));
+        EditText senha = campoSenhaBackup("Senha do backup (mínimo 6 caracteres)");
+        EditText confirma = campoSenhaBackup("Repita a senha");
+        form.addView(senha);
+        form.addView(confirma);
+        TextView erro = erroForm();
+        form.addView(erro);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Proteger backup com senha")
+                .setView(form)
+                .setPositiveButton(compartilhar ? "Proteger e compartilhar"
+                        : "Proteger e salvar", null)
+                .setNegativeButton("Cancelar", (d, w) -> cancelarExportacao())
+                .setOnCancelListener(d -> cancelarExportacao())
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String s1 = senha.getText().toString();
+                    String s2 = confirma.getText().toString();
+                    if (s1.length() < 6) {
+                        mostrarErro(erro, "Senha muito curta: use pelo menos "
+                                + "6 caracteres (uma frase que só você sabe "
+                                + "é ainda melhor).");
+                        return;
+                    }
+                    if (!s1.equals(s2)) {
+                        mostrarErro(erro, "As senhas não são iguais. Confira "
+                                + "e tente de novo.");
+                        return;
+                    }
+                    String json = gerarBackupJson();
+                    if (json == null) return;
+                    dlg.dismiss();
+                    aviso("Protegendo o backup…");
+                    new Thread(() -> {
+                        try {
+                            exportacaoPendente =
+                                    CriptoBackup.cifrarComSenha(json, s1);
+                            runOnUiThread(() -> {
+                                if (compartilhar) compartilharProtegido();
+                                else salvarProtegido();
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> aviso(
+                                    "Não consegui proteger o backup. Tente de novo."));
+                        }
+                    }).start();
+                }));
+        dlg.show();
+    }
+
+    private void cancelarExportacao() {
+        exportacaoPendente = null;
+        if (importacaoPendente != null) confirmarImportacao();
+        if (resetAposExportar) {
+            resetAposExportar = false;
+            dialogoReset2();
+        }
+    }
+
+    private void salvarProtegido() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/json");
-        i.putExtra(Intent.EXTRA_TITLE, Backup.nomeArquivo());
+        i.putExtra(Intent.EXTRA_TITLE, Backup.nomeArquivoProtegido());
         try {
             startActivityForResult(i, REQ_EXPORTAR);
         } catch (Exception e) {
+            exportacaoPendente = null;
             aviso("Não achei um app de arquivos para salvar. Use Compartilhar backup.");
         }
     }
-    /** Compartilhar: arquivo temporário via provedor próprio, leitura temporária. */
-    private void compartilharBackup() {
-        String json = gerarBackupJson();
-        if (json == null) return;
+
+    private void compartilharProtegido() {
+        if (exportacaoPendente == null) return;
         try {
             File pasta = new File(getCacheDir(), "backups");
             if (!pasta.exists()) pasta.mkdirs();
-            File arquivo = new File(pasta, Backup.nomeArquivo());
+            File arquivo = new File(pasta, Backup.nomeArquivoProtegido());
             try (FileOutputStream out = new FileOutputStream(arquivo)) {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
+                out.write(exportacaoPendente.getBytes(StandardCharsets.UTF_8));
             }
+            exportacaoPendente = null;
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("application/json");
             i.putExtra(Intent.EXTRA_STREAM, BackupProvider.uriPara(arquivo));
-            i.putExtra(Intent.EXTRA_SUBJECT, "Backup do Erpocket");
+            i.putExtra(Intent.EXTRA_SUBJECT, "Backup do Erpocket (protegido por senha)");
             i.putExtra(Intent.EXTRA_TEXT,
-                    "Backup do Erpocket — guarde este arquivo. "
-                    + "Para restaurar: Erpocket → Configurações → Importar backup.");
+                    "Backup do Erpocket, protegido por senha — guarde este arquivo. "
+                    + "Para restaurar: Erpocket → Configurações → Importar backup "
+                    + "e digite a senha do backup.");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(i, "Compartilhar backup"));
         } catch (Exception e) {
+            exportacaoPendente = null;
             aviso("Não consegui compartilhar. Use Exportar backup.");
         }
+    }
+
+    /** Senha do backup na nuvem: definida uma vez, rotina segue sozinha. */
+    private void dialogoSenhaBackupNuvem() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("O backup que sobe pra nuvem vai cifrado com esta "
+                + "senha. Ela fica guardada só neste aparelho (cifrada) pra "
+                + "rotina diária não te travar. Num aparelho novo, você digita "
+                + "a senha pra restaurar. Esqueceu, o backup da nuvem não "
+                + "abre — anote em lugar seguro.", 14, false, ON_SURFACE_VARIANT));
+        EditText senha = campoSenhaBackup("Senha do backup (mínimo 6 caracteres)");
+        EditText confirma = campoSenhaBackup("Repita a senha");
+        form.addView(senha);
+        form.addView(confirma);
+        TextView erro = erroForm();
+        form.addView(erro);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(sync.temSenhaBackupNuvem()
+                        ? "Trocar a senha do backup" : "Senha do backup na nuvem")
+                .setView(form)
+                .setPositiveButton("Salvar senha", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String s1 = senha.getText().toString();
+                    if (s1.length() < 6) {
+                        mostrarErro(erro, "Senha muito curta: use pelo menos "
+                                + "6 caracteres.");
+                        return;
+                    }
+                    if (!s1.equals(confirma.getText().toString())) {
+                        mostrarErro(erro, "As senhas não são iguais. Confira "
+                                + "e tente de novo.");
+                        return;
+                    }
+                    try {
+                        sync.definirSenhaBackupNuvem(s1);
+                        dlg.dismiss();
+                        aviso("Senha do backup salva ✓ O backup na nuvem já "
+                                + "sobe protegido.");
+                        mostrar("config");
+                    } catch (Exception e) {
+                        mostrarErro(erro, "Não consegui guardar a senha "
+                                + "neste aparelho. Tente de novo.");
+                    }
+                }));
+        dlg.show();
+    }
+
+    /**
+     * Ponto único de entrada de qualquer backup (arquivo, nuvem ou
+     * cópia do aparelho): cifrado pede senha, antigo sem senha avisa.
+     */
+    private void processarTextoBackup(String texto) {
+        if (CriptoBackup.ehDoAparelho(texto)) {
+            try {
+                importacaoSemSenha = false;
+                importacaoPendente = Backup.ler(sync.decifrarBackupLocal(texto));
+                confirmarImportacao();
+            } catch (Exception e) {
+                aviso("Essa cópia é de outro aparelho e não abre aqui. "
+                        + "Nada foi alterado.");
+            }
+            return;
+        }
+        if (CriptoBackup.ehCifradoComSenha(texto)) {
+            String guardada = sync.senhaBackupNuvem();
+            if (!guardada.isEmpty()) {
+                new Thread(() -> {
+                    try {
+                        String json = CriptoBackup.decifrarComSenha(texto, guardada);
+                        Backup.Dados dados = Backup.ler(json);
+                        runOnUiThread(() -> {
+                            importacaoSemSenha = false;
+                            importacaoPendente = dados;
+                            confirmarImportacao();
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> dialogoSenhaImportar(texto, null));
+                    }
+                }).start();
+            } else {
+                dialogoSenhaImportar(texto, null);
+            }
+            return;
+        }
+        // backup antigo, sem senha: importa, mas avisando
+        try {
+            importacaoSemSenha = true;
+            importacaoPendente = Backup.ler(texto);
+            confirmarImportacao();
+        } catch (IllegalArgumentException e) {
+            importacaoPendente = null;
+            new AlertDialog.Builder(this)
+                    .setTitle("Não deu para importar")
+                    .setMessage(e.getMessage())
+                    .setPositiveButton("Entendi", null)
+                    .show();
+        }
+    }
+
+    private void dialogoSenhaImportar(String envelope, String erroAnterior) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), dp(4));
+        form.addView(texto("Este backup está protegido por senha. Digite a "
+                + "senha que você criou ao exportar.", 14, false, ON_SURFACE_VARIANT));
+        EditText senha = campoSenhaBackup("Senha do backup");
+        form.addView(senha);
+        TextView erro = erroForm();
+        form.addView(erro);
+        if (erroAnterior != null) mostrarErro(erro, erroAnterior);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Backup protegido")
+                .setView(form)
+                .setPositiveButton("Abrir backup", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String s = senha.getText().toString();
+                    if (s.isEmpty()) {
+                        mostrarErro(erro, "Digite a senha do backup.");
+                        return;
+                    }
+                    dlg.dismiss();
+                    aviso("Abrindo o backup…");
+                    new Thread(() -> {
+                        try {
+                            String json = CriptoBackup.decifrarComSenha(envelope, s);
+                            Backup.Dados dados = Backup.ler(json);
+                            runOnUiThread(() -> {
+                                importacaoSemSenha = false;
+                                importacaoPendente = dados;
+                                confirmarImportacao();
+                            });
+                        } catch (CriptoBackup.SenhaErrada e) {
+                            runOnUiThread(() ->
+                                    dialogoSenhaImportar(envelope, e.getMessage()));
+                        } catch (IllegalArgumentException e) {
+                            runOnUiThread(() -> new AlertDialog.Builder(this)
+                                    .setTitle("Não deu para importar")
+                                    .setMessage(e.getMessage())
+                                    .setPositiveButton("Entendi", null)
+                                    .show());
+                        }
+                    }).start();
+                }));
+        dlg.show();
     }
     /** Importar: usuário escolhe o arquivo; validação e confirmação depois. */
     private void importarBackup() {
@@ -6907,6 +7153,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int resultado, Intent dados) {
         super.onActivityResult(req, resultado, dados);
         if (resultado != RESULT_OK || dados == null || dados.getData() == null) {
+            if (req == REQ_EXPORTAR) exportacaoPendente = null;
             if (req == REQ_EXPORTAR && importacaoPendente != null)
                 confirmarImportacao(); // desistiu de exportar; volta à confirmação
             if (req == REQ_EXPORTAR && resetAposExportar) {
@@ -6966,14 +7213,14 @@ public class MainActivity extends Activity {
                 aviso("Não consegui anexar esse arquivo. Tente outro.");
             }
         } else if (req == REQ_EXPORTAR) {
-            String json = gerarBackupJson();
-            if (json == null) return;
+            if (exportacaoPendente == null) return;
             try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
-                aviso("Backup salvo! Guarde esse arquivo com carinho. ✓");
+                out.write(exportacaoPendente.getBytes(StandardCharsets.UTF_8));
+                aviso("Backup protegido salvo! Guarde o arquivo e a senha. ✓");
             } catch (Exception e) {
                 aviso("Não consegui salvar nessa pasta. Tente outra ou use Compartilhar.");
             }
+            exportacaoPendente = null;
             if (importacaoPendente != null) confirmarImportacao();
             if (resetAposExportar) {
                 resetAposExportar = false;
@@ -6989,16 +7236,7 @@ public class MainActivity extends Activity {
         } else if (req == REQ_IMPORTAR) {
             if (barrarSomenteLeitura()) return;
             try {
-                String texto = lerTexto(uri);
-                importacaoPendente = Backup.ler(texto); // valida tudo antes
-                confirmarImportacao();
-            } catch (IllegalArgumentException e) {
-                importacaoPendente = null;
-                new AlertDialog.Builder(this)
-                        .setTitle("Não deu para importar")
-                        .setMessage(e.getMessage())
-                        .setPositiveButton("Entendi", null)
-                        .show();
+                processarTextoBackup(lerTexto(uri)); // valida tudo antes
             } catch (Exception e) {
                 importacaoPendente = null;
                 aviso("Não consegui ler esse arquivo. Tente de novo.");
@@ -7163,6 +7401,12 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Importar este backup?")
                 .setMessage(d.resumo()
+                        + (importacaoSemSenha
+                            ? "\n\n⚠ Este é um backup antigo, sem senha: "
+                            + "qualquer pessoa com o arquivo consegue ler os "
+                            + "dados. Depois de importar, exporte um novo "
+                            + "backup protegido e apague o antigo."
+                            : "")
                         + "\n\nAtenção: os dados atuais deste aparelho serão "
                         + "substituídos pelos do backup. Isso não tem desfazer.")
                 .setPositiveButton("Substituir e importar", (dlg, w) -> aplicarImportacao())

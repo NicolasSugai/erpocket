@@ -11,6 +11,16 @@ No app (código publicado; release/APK sai após teste no aparelho):
 - **Importação de extrato CSV** da maquininha (Mercado Pago, PagBank,
   Stone, SumUp, InfinitePay e genéricos): reconhece colunas, ignora
   canceladas e nunca duplica venda já importada
+- **Backup protegido por senha**: exportar/compartilhar pede senha
+  (com confirmação) e cifra o arquivo (AES-256-GCM, PBKDF2-HMAC-SHA256
+  com 600 mil iterações, sal e IV aleatórios) — se mandar sem querer
+  pra alguém, ninguém abre. Importar detecta o arquivo protegido e
+  pede a senha (erro claro se errada); backup antigo sem senha ainda
+  importa, com aviso. Cópia automática do aparelho cifrada com a
+  chave do aparelho (AndroidKeyStore); backup na nuvem cifrado com a
+  senha de backup definida uma vez em Configurações (sem senha, não
+  sobe aberto). Exportação da versão web também com senha, mesmo
+  formato. Esqueceu a senha, o backup não abre — sem recuperação
 - Backup formato 7 (maquininha); migração do servidor em
   `supabase/supabase-maquininha-v11.sql`. Desenho da integração
   automática (API/webhook) em `docs/MAQUININHAS.md` — ainda não no ar

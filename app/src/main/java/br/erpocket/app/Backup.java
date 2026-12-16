@@ -12,7 +12,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Backup do Erpocket: um único arquivo JSON aberto e versionado.
+ * Backup do Erpocket: um único arquivo JSON versionado. Desde a
+ * v0.11, o arquivo que sai do aparelho (exportar/compartilhar e
+ * backup na nuvem) vai cifrado com senha (ver CriptoBackup) e a
+ * cópia automática local vai cifrada com a chave do aparelho.
+ * Backup antigo sem senha continua importável, com aviso.
  *
  * Formato 7 (v0.11): tudo do formato 6 + maquininha (bruto/taxa/
  * parcela/origem nos lançamentos e taxas/prazos nas configurações).
@@ -96,6 +100,11 @@ public class Backup {
 
     public static String nomeArquivo() {
         return "erpocket-backup-" + Db.hoje() + ".json";
+    }
+
+    /** Backup exportado/compartilhado: sempre protegido por senha. */
+    public static String nomeArquivoProtegido() {
+        return "erpocket-backup-" + Db.hoje() + "-protegido.json";
     }
 
     public static String exportar(Db db, SharedPreferences prefs) throws Exception {
